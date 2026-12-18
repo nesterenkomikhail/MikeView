@@ -53,13 +53,14 @@ jobs:
       - name: Install MikeView and Files
         run: |
           sudo apt-get -q update
-          sudo apt-get install -y --no-install-recommends ./tested/*.deb xvfb xauth dbus-x11 nautilus libxtst6 x11-utils openbox
+          sudo apt-get install -y --no-install-recommends ./tested/*.deb xvfb xauth dbus-x11 nautilus libxtst6 x11-utils openbox at-spi2-core gir1.2-atspi-2.0
           mikeview --version
       - name: Check single-click selection in Nautilus
         run: |
-          export GSK_RENDERER=cairo GDK_BACKEND=x11 NO_AT_BRIDGE=1 MIKEVIEW_TEST_DISPLAY=isolated
+          export GSK_RENDERER=cairo GDK_BACKEND=x11 GTK_A11Y=atspi MIKEVIEW_TEST_DISPLAY=isolated
           export XDG_RUNTIME_DIR=$(mktemp -d)
           xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session -- timeout 60s bash -ec '
+            gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.a11y.Bus.GetAddress
             openbox --sm-disable &
             nautilus --gapplication-service &
             sleep 2
