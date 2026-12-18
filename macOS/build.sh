@@ -17,7 +17,7 @@ xcrun clang -O2 -Wall -std=gnu11 -fobjc-arc -fblocks -mmacosx-version-min=12.0 \
     -arch arm64 -arch x86_64 MikeView.m Core.c -framework Cocoa -framework QuartzCore \
     -o "$app/Contents/MacOS/MikeView"
 xcrun lipo -archs "$app/Contents/MacOS/MikeView"
-xcrun lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/MikeView"
+xcrun lipo "$app/Contents/MacOS/MikeView" -verify_arch arm64 x86_64
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 if [[ "${1:-}" == '--test' ]]; then

@@ -124,7 +124,8 @@ static NSTextField *cell(NSTableView *table,NSTableColumn *col,NSString *text) {
     Skip s=data->scan.skips[rows[i].unsignedIntegerValue];
     return cell(t,col,[col.identifier isEqual:@"reason"]?reasonDetail(s):str(s.path));
 }
-- (void)tableViewSelectionDidChange:(NSNotification *)n {
+- (void)tableViewSelectionDidChange:(NSNotification *)n {[self updateDetail];}
+- (void)updateDetail {
     NSInteger i=table.selectedRow;
     if(i<0||i>=(NSInteger)rows.count){detail.stringValue=@"";return;}
     Skip s=data->scan.skips[rows[i].unsignedIntegerValue];
@@ -136,7 +137,7 @@ static NSTextField *cell(NSTableView *table,NSTableColumn *col,NSString *text) {
     for(size_t i=0;i<data->scan.skipped;i++)if(k<0||data->scan.skips[i].reason==k)[rows addObject:@(i)];
     [table reloadData];
     if(rows.count){[table selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];[table scrollRowToVisible:0];}
-    [self tableViewSelectionDidChange:nil];
+    [self updateDetail];
 }
 - (void)copyPath:(id)sender {
     if(table.selectedRow>=0)copyText(str(data->scan.skips[rows[table.selectedRow].unsignedIntegerValue].path));
@@ -684,7 +685,12 @@ static NSTextField *cell(NSTableView *table,NSTableColumn *col,NSString *text) {
         if(e.keyCode==122){[a help:nil];return nil;}
         return e;
     }];
-    if(testing)[self performSelector:@selector(smokeTest) withObject:nil afterDelay:.25];
+    if(testing){
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,30*NSEC_PER_SEC),dispatch_get_global_queue(QOS_CLASS_DEFAULT,0),^{
+            fputs("AppKit smoke test timed out\n",stderr);exit(27);
+        });
+        [self performSelector:@selector(smokeTest) withObject:nil afterDelay:.25];
+    }
     else [self start:@"/"];
 }
 - (void)windowDidResignKey:(NSNotification *)n{[canvas clearHover];}
