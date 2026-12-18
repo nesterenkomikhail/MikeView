@@ -1,8 +1,8 @@
 /*
- MikeView 0.5.0 - Windows 10 (1703+) / 11, x64, Unicode.
+ MikeView 1.0 - Windows 10 (1703+) / 11, x64, Unicode.
  Read-only disk usage explorer. No telemetry or write/delete commands.
  Build with x86_64-w64-mingw32-gcc (GCC, Windows x64, source in UTF-8):
- x86_64-w64-mingw32-gcc -std=c11 -O2 -fno-math-errno -ffreestanding -fno-builtin -fno-stack-protector -nostdlib -mwindows -Wl,--entry=start,--stack,8388608 -o MikeView-0.5.exe MikeView.c -lshell32 -lole32 -loleaut32 -luser32 -lgdi32 -lkernel32 -lmsvcrt -lgcc
+ x86_64-w64-mingw32-gcc -std=c11 -O2 -fno-math-errno -ffreestanding -fno-builtin -fno-stack-protector -nostdlib -mwindows -Wl,--entry=start,--stack,8388608 -o MikeView-1.0.exe MikeView.c -lshell32 -lole32 -loleaut32 -luser32 -lgdi32 -lkernel32 -lmsvcrt -lgcc
  To reproduce the Windows release on Linux, see README.md and build.sh.
  The explicit declarations below keep the core testable without Windows headers.
  Layout after Bruls, Huizing & van Wijk, Squarified Treemaps, 2000.
@@ -634,7 +634,7 @@ static U revealThread(H p){
 done:
  PostMessageW(win,REVEALED,0,(I)r);return 0;
 }
-static void note(S s){MessageBoxW(win,s,L"MikeView 0.5",0x40);}
+static void note(S s){MessageBoxW(win,s,L"MikeView 1.0",0x40);}
 static void invalidate(void){InvalidateRect(win,0,0);}
 static void launchReveal(Reveal *r){
  H th=CreateThread(0,0,revealThread,r,0,0);
@@ -1015,7 +1015,7 @@ static void draw(int w,int h){
  fill((Box){0,0,w,px(58)},dark?0x1d2b40:0xe4effe);
  logo(px(12),px(11),px(36));
  text((Box){px(57),0,px(114),px(58)},L"MikeView",brand,ink,0);
- text((Box){px(157),0,px(40),px(58)},L"0.5",semibold,accent,0);
+ text((Box){px(157),0,px(40),px(58)},L"1.0",semibold,accent,0);
  W line[256]={0};
  int middle=h/2;
  if(running){
@@ -1496,7 +1496,7 @@ static void context(void){
 static void command(int id){
  if(!id)return;
  if(id==QUIT){PostMessageW(win,0x10,0,0);return;}
- if(id==ABOUT){note(TR("MikeView 0.5   ·   Windows x64\n\nКарта файлов и папок. Программа работает в режиме чтения.","MikeView 0.5   ·   Windows x64\n\nRead-only file and folder treemap."));return;}
+ if(id==ABOUT){note(TR("MikeView 1.0   ·   Windows x64\n\nКарта файлов и папок. Программа работает в режиме чтения.","MikeView 1.0   ·   Windows x64\n\nRead-only file and folder treemap."));return;}
  if(running&&id!=HELP){if(id==CANCEL)running->cancel=1;return;}
  if(id>=DISK&&id<DISK+26){W root[4]={'A'+id-DISK,':','\\',0};startScan(root);return;}
  if(id>=LEVEL&&id<LEVEL+4){relief=id-LEVEL;dirty=1;}
@@ -1506,8 +1506,8 @@ static void command(int id){
   case INFO:driveInfo(0);return;
   case SKIPREPORT:driveInfo(1);return;
   case ALLTYPES:filter=-1;dirty=1;break;
-  case HELP:note(TR("MikeView 0.5   ·   Windows x64\n\nНаведите курсор на файл, чтобы увидеть его путь и размер. Один щелчок по файлу на карте выделяет его в Проводнике. В списке используйте двойной щелчок или Enter. Правая кнопка открывает меню. Щелчок по названию папки приближает её на карте. Фильтры по типу файла находятся в меню «Вид», сведения о диске и список пропусков — в меню «Файл». Для смены режима нажмите Tab.\n\nBackspace — вверх. Ctrl+O — другая папка. Ctrl+C — путь. F5 — обновить. Esc — отменить сканирование.\n\nПлощадь соответствует размеру файла, а не занятым кластерам. Жёсткие ссылки считаются отдельно. Причины пропусков и полные пути доступны через «Файл» → «Пропущено». В списке видны и нулевые файлы.",
-  "MikeView 0.5   ·   Windows x64\n\nHover for the path and size. Click a file on the map once to select it in Explorer. In List, double-click a file or press Enter. Right-click for actions. Click a folder label to zoom. View includes type filters. Use File for drive information and skipped items. Press Tab to switch views.\n\nBackspace: up. Ctrl+O: choose folder. Ctrl+C: copy path. F5: rescan. Esc: cancel scan.\n\nArea represents logical file size. Hard links count per name. Reparse points and inaccessible entries are skipped. Zero-length files appear in List."));return;
+  case HELP:note(TR("MikeView 1.0   ·   Windows x64\n\nНаведите курсор на файл, чтобы увидеть его путь и размер. Один щелчок по файлу на карте выделяет его в Проводнике. В списке используйте двойной щелчок или Enter. Правая кнопка открывает меню. Щелчок по названию папки приближает её на карте. Фильтры по типу файла находятся в меню «Вид», сведения о диске и список пропусков — в меню «Файл». Для смены режима нажмите Tab.\n\nBackspace — вверх. Ctrl+O — другая папка. Ctrl+C — путь. F5 — обновить. Esc — отменить сканирование.\n\nПлощадь соответствует размеру файла, а не занятым кластерам. Жёсткие ссылки считаются отдельно. Причины пропусков и полные пути доступны через «Файл» → «Пропущено». В списке видны и нулевые файлы.",
+  "MikeView 1.0   ·   Windows x64\n\nHover for the path and size. Click a file on the map once to select it in Explorer. In List, double-click a file or press Enter. Right-click for actions. Click a folder label to zoom. View includes type filters. Use File for drive information and skipped items. Press Tab to switch views.\n\nBackspace: up. Ctrl+O: choose folder. Ctrl+C: copy path. F5: rescan. Esc: cancel scan.\n\nArea represents logical file size. Hard links count per name. Reparse points and inaccessible entries are skipped. Zero-length files appear in List."));return;
   case DARK:dark=!dark;break;
   case MONO:colors=!colors;filter=-1;dirty=1;break;
   case LABEL:labels=!labels;break;
@@ -1667,7 +1667,7 @@ void start(void){
  int com=CoInitializeEx(0,2);fonts();
  Class cls={11,windowProc,0,0,instance,LoadIconW(instance,AVATAR),LoadCursorW(0,(S)32512),0,0,L"MikeView_05"};
  if(!RegisterClassW(&cls))ExitProcess(1);
- win=CreateWindowExW(0,cls.cls,L"MikeView 0.5",0x00cf0000,(int)0x80000000u,0,px(1120),px(780),0,0,instance,0);
+ win=CreateWindowExW(0,cls.cls,L"MikeView 1.0",0x00cf0000,(int)0x80000000u,0,px(1120),px(780),0,0,instance,0);
  if(!win)ExitProcess(2);
  if((int)GetDpiForWindow(win)!=dpi){dpi=GetDpiForWindow(win);if(dpi<72)dpi=96;fonts();}
  refreshIcons(win);
