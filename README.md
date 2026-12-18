@@ -2,16 +2,16 @@
 
 **Find the files taking up space on Linux, macOS or Windows.** MikeView turns a drive or folder into a color-coded map. Hover over a rectangle to see the file's full path and size. Click once to select it in your file manager.
 
-## Download MikeView 1.1
+## Download MikeView
 
 | Platform | Download | Requirements |
 | --- | --- | --- |
-| Ubuntu / Linux · Intel and AMD | [Debian package](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1-linux-amd64.deb) · [Portable archive](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1-linux-amd64.tar.gz) | 64-bit x86 desktop, Ubuntu 22.04 or later |
-| Ubuntu / Linux · ARM | [Debian package](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1-linux-arm64.deb) · [Portable archive](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1-linux-arm64.tar.gz) | 64-bit ARM desktop, Ubuntu 22.04 or later |
-| macOS | [MikeView-1.1-macOS.dmg](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1-macOS.dmg) | macOS 12 or later, Apple silicon or Intel |
-| Windows | [MikeView-1.1.exe](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1.exe) | Windows 10 version 1703 or later, or Windows 11, x64 |
+| Ubuntu / Linux · Intel and AMD · 1.1 | [Debian package](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1-linux-amd64.deb) · [Portable archive](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1-linux-amd64.tar.gz) | 64-bit x86 desktop, Ubuntu 22.04 or later |
+| Ubuntu / Linux · ARM · 1.1 | [Debian package](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1-linux-arm64.deb) · [Portable archive](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1-linux-arm64.tar.gz) | 64-bit ARM desktop, Ubuntu 22.04 or later |
+| macOS · **2.0 Beta 1** | [MikeView-2.0-beta.1-macOS.dmg](https://github.com/nesterenkomikhail/MikeView/releases/download/v2.0-beta.1/MikeView-2.0-beta.1-macOS.dmg) | macOS 12 or later, Apple silicon or Intel |
+| Windows · 1.1 | [MikeView-1.1.exe](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1.exe) | Windows 10 version 1703 or later, or Windows 11, x64 |
 
-[Release notes](https://github.com/nesterenkomikhail/MikeView/releases/tag/v1.1) · [SHA-256 checksums](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/SHA256SUMS.txt) · [Freeware license](LICENSE.txt)
+[Mac release notes](https://github.com/nesterenkomikhail/MikeView/releases/tag/v2.0-beta.1) · [Mac SHA-256](https://github.com/nesterenkomikhail/MikeView/releases/download/v2.0-beta.1/SHA256SUMS.txt) · [Windows and Linux release notes](https://github.com/nesterenkomikhail/MikeView/releases/tag/v1.1) · [Windows and Linux SHA-256](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/SHA256SUMS.txt) · [Freeware license](LICENSE.txt)
 
 MikeView is free to use at home and at work. Scans run locally. MikeView reads file metadata, leaves your files unchanged and sends no telemetry.
 
@@ -31,7 +31,7 @@ Clicking a tile asks a compatible file manager such as GNOME Files (Nautilus) or
 
 ### macOS and Windows
 
-**Mac.** Open the disk image and drag MikeView into Applications. Launch it from Applications to scan your startup disk. This build has an ad hoc signature and has not been notarized by Apple. macOS may block the first launch. Review [Apple's guidance](https://support.apple.com/en-us/102445) before deciding whether to open it. You can also build from source. If you decline access to a folder, the scan continues and lists that folder in the skipped items report.
+**Mac.** [MikeView 2.0 Beta 1](macOS/README.md) replaces the 1.1 Mac download. Quit MikeView, open the disk image and drag MikeView into Applications. Replace the previous copy if prompted. Launch it from Applications to scan your startup disk. This build has an ad hoc signature and has not been notarized by Apple. macOS may block the first launch. Review [Apple's guidance](https://support.apple.com/en-us/102445) before deciding whether to open it. You can also build from source. If you decline access to a folder, the scan continues and lists that folder in the skipped items report.
 
 **Windows.** Run the portable executable. No installation is required. MikeView starts scanning `C:\` when you launch it.
 
@@ -41,7 +41,7 @@ Clicking a tile asks a compatible file manager such as GNOME Files (Nautilus) or
 
 ## Exploring the map
 
-Each rectangle represents a file. Its area reflects the file's logical size, and its color indicates the file type. Files in the same folder appear together. On macOS, each application bundle appears as one tile. Click it to select the application in Finder.
+Each rectangle represents a file. Its color indicates the file type. Area reflects allocated storage on macOS and logical file size on Windows and Linux. Files in the same folder appear together. On macOS, each application bundle appears as one tile. Click it to select the application in Finder.
 
 Press **Esc** to stop a scan. Choose **File → Open Folder** or drop a folder into the window to scan a different location. MikeView starts in English. Choose **View → Language → Русский** for Russian or **Вид → Язык → English** to switch back. MikeView remembers your choice on this computer.
 
@@ -76,7 +76,9 @@ Choose **View → Highlight by Type** to focus on one category. For example, cho
 
 ### Reading the results
 
-**Why does the total differ from drive properties?** MikeView adds up logical file sizes. Disk allocation, compression, sparse files and APFS clones can affect actual storage use. Each hard link counts separately. Zero-byte files appear in List view.
+**Why does the total differ from drive properties?** Windows and Linux add up logical file sizes and count hard links separately. The Mac map counts each group of hard links or recognized full APFS clones once. Partially shared blocks, snapshots and restricted folders can still cause differences. Zero-byte files appear in List view.
+
+**What do the Mac columns mean?** Size is the length of the data fork, On disk is the allocated space and Counted is the contribution to the map. Hover to check the byte counts. MikeView removes deleted paths as macOS reports changes and skips the Trash. Press **⌘R** for new names or to recompute shared space.
 
 **What did the scan skip?** Open **File → Skipped** or click **Skipped** in **Drive Information**. The report lists full paths and reasons. You can filter by reason, copy a path or copy the filtered list. Skipped folders exclude their contents. The scanner avoids following symbolic links. On macOS it also skips separate volumes and the duplicate path to the startup disk's Data volume. Select an external volume directly to examine it.
 
@@ -84,7 +86,7 @@ Choose **View → Highlight by Type** to focus on one category. For example, cho
 
 ### Linux
 
-The [Linux front end](linux) uses GTK 3 and Python. The C engine shares the scanner and map renderer in [macOS](macOS). On an Ubuntu desktop, run the following from the repository root.
+The [Linux front end](linux) uses GTK 3 and Python. The Linux build uses the C scanner and renderer in [Core.c](macOS/Core.c). On an Ubuntu desktop, run the following from the repository root.
 
 ```sh
 sudo apt install build-essential python3-gi python3-cairo gir1.2-gtk-3.0 desktop-file-utils xvfb xauth
@@ -95,13 +97,13 @@ The build produces a Debian package and portable archive in `linux/out/` for the
 
 ### macOS
 
-The [macOS sources](macOS) use Objective-C, AppKit and C. With Xcode Command Line Tools installed on a Mac, run the following command at the repository root.
+The [Mac app](macOS/README.md) uses Swift and SwiftUI. With Xcode Command Line Tools installed on a Mac, run the following command at the repository root.
 
 ```sh
 bash macOS/build.sh
 ```
 
-The script runs the core tests, builds both CPU architectures, signs the app locally, and creates and verifies `macOS/out/MikeView-1.1-macOS.dmg`. Add `--test` for the AppKit smoke test in a graphical session with Python 3 installed.
+The script runs the core tests, builds both CPU architectures, signs the app locally, and creates and verifies `macOS/out/MikeView-2.0-beta.1-macOS.dmg`. Add `--test` to check pointer targets and live removal from the SwiftUI map in a graphical session with Python 3 installed.
 
 ### Windows
 

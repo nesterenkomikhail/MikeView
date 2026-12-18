@@ -1,58 +1,82 @@
 #!/bin/bash
-# Build a universal macOS 12+ app and a read-only disk image with Apple's command line tools.
+# Build the universal SwiftUI app with Apple's command line tools.
 set -euo pipefail
 cd "$(dirname "$0")"
-out="$PWD/out"
-mkdir -p "$out"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+out="$PWD/out"
+mkdir -p "$out"
+export MACOSX_DEPLOYMENT_TARGET=12.0
+xcrun swiftc -version
+core=(Disk.swift Changes.swift Map.swift)
+ui=(Browser.swift MikeView.swift MapView.swift Reports.swift Preview.swift)
+flags=(-swift-version 5 -O -whole-module-optimization)
+xcrun swiftc -swift-version 5 -O -g -whole-module-optimization "${core[@]}" Checks.swift -o "$work/check"
+"$work/check" | tee "$out/checks.txt"
 app="$work/MikeView.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/"
 cp MikeView.icns "$app/Contents/Resources/"
 plutil -lint "$app/Contents/Info.plist"
-xcrun clang -O2 -std=gnu11 -Wall -Wextra -Werror Core.c Tests.c -o "$work/tests"
-"$work/tests"
-xcrun clang -O2 -Wall -std=gnu11 -fobjc-arc -fblocks -mmacosx-version-min=12.0 \
-    -arch arm64 -arch x86_64 MikeView.m Core.c -framework Cocoa -framework QuartzCore \
-    -o "$app/Contents/MacOS/MikeView"
-xcrun lipo -archs "$app/Contents/MacOS/MikeView"
-xcrun lipo "$app/Contents/MacOS/MikeView" -verify_arch arm64 x86_64
+for cpu in arm64 x86_64; do
+    xcrun swiftc "${flags[@]}" -target "$cpu-apple-macosx12.0" -module-name MikeViewMac \
+        "${core[@]}" "${ui[@]}" -o "$work/MikeView-$cpu"
+done
+exe="$app/Contents/MacOS/MikeView"
+xcrun lipo -create "$work/MikeView-arm64" "$work/MikeView-x86_64" -output "$exe"
+xcrun lipo "$exe" -verify_arch arm64 x86_64
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 if [[ "${1:-}" == '--test' ]]; then
     export MIKEVIEW_FIXTURE="$work/sample" MIKEVIEW_PREVIEW="$out/smoke.png"
-    mkdir -p "$MIKEVIEW_FIXTURE"
     python3 - <<'PY'
 from pathlib import Path
-import os, random
-base=Path(os.environ['MIKEVIEW_FIXTURE'])
-random.seed(71)
-for name, suffix, size, count in [
-    ('Movies','mov',13500,55),('Pictures','heic',4900,80),('Applications','app',8500,34),
-    ('Archive','zip',8300,11),('Music','m4a',730,155),('Documents','pdf',460,92),
-    ('Library','dylib',240,195),('Developer','swift',150,86),('System','log',500,70)]:
-    folder=base/name
-    folder.mkdir()
-    for i in range(count):
-        file=folder/f'Пример, file {i}.{suffix}'
-        if suffix=='app':
+import random, os, subprocess, time
+base = Path(os.environ["MIKEVIEW_FIXTURE"])
+random.seed(3)
+for folder,ext,n,weight in [('Films','mov',12,870), ('Pictures','jpg',50,160),
+                          ('Music','m4a',25,150), ('Documents','pdf',32,50),
+                          ('Applications','app',15,360), ('Backups','dmg',8,300),
+                          ('Code','swift',80,12), ('System','log',8,30)]:
+    group=base/folder
+    group.mkdir(parents=True)
+    for i in range(n):
+        file=group/f"Проверка {i}.{ext}"
+        if ext == 'app':
             file.mkdir()
             file=file/'Contents'
-        with file.open('wb') as f:
-            f.truncate(1+int(1024*size*random.random()**3))
-(base/'skip').symlink_to(base)
+        file.write_bytes(b'X' * (100+int(1024*weight*random.random()**3)))
+(base/'Shortcut').symlink_to(base)
+clear = Path(os.environ['MIKEVIEW_PREVIEW'])
+clear.unlink(missing_ok=True)
+exe = next(base.parent.glob('*.app/Contents/MacOS/MikeView'))
+victim=base/'Films'/'Remove during preview.mov'
+victim.write_bytes(b'V' * 460000)
+with subprocess.Popen([str(exe),'--smoke-test']) as app:
+    try:
+        until = time.monotonic()+35
+        while not clear.exists() and app.poll() is None and time.monotonic()<until:
+            time.sleep(0.1)
+        if app.poll() is not None:
+            raise RuntimeError(f"Preview stopped before removal. Exit code {app.returncode}")
+        assert clear.stat().st_size>5000
+        victim.unlink()
+        code = app.wait(timeout=20)
+        if code:
+            raise RuntimeError(f"Map check after removal failed. Exit code {code}")
+    finally:
+        if app.poll() is None:
+            app.kill()
 PY
-    "$app/Contents/MacOS/MikeView" --smoke-test
 fi
 mkdir "$work/volume"
 mv "$app" "$work/volume/"
 ln -s /Applications "$work/volume/Applications"
-dmg="$out/MikeView-1.1-macOS.dmg"
+dmg="$out/MikeView-2.0-beta.1-macOS.dmg"
 hdiutil create -quiet -ov -format UDZO -fs HFS+ -volname MikeView -srcfolder "$work/volume" "$dmg"
 hdiutil verify "$dmg"
 mkdir "$work/attached"
 hdiutil attach "$dmg" -mountpoint "$work/attached" -readonly -nobrowse -noautoopen
 codesign --verify --strict --verbose=2 "$work/attached/MikeView.app"
 hdiutil detach "$work/attached"
-shasum -a 256 "$dmg"
+(cd "$out" && shasum -a 256 "$(basename "$dmg")" | tee SHA256SUMS.txt)
