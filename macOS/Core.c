@@ -1,4 +1,7 @@
 // MikeView. A read-only directory walk and cushion treemap renderer.
+#ifdef __linux__
+#define _GNU_SOURCE
+#endif
 #include "Core.h"
 #include <stdlib.h>
 #include <string.h>
@@ -29,6 +32,14 @@ static bool ends(const char *s, const char *tail){
     return n>=k&&!strcasecmp(s+n-k,tail);
 }
 int classify(const char *name){
+#ifdef __linux__
+    if (!strcasecmp(name,"swap.img") || !strcasecmp(name,"swap") ||
+        !strncmp(name,"vmlinuz-",8) || !strncmp(name,"initrd.img-",11) ||
+        ends(name,".journal") || ends(name,".journal~")) return SERVICE;
+    if (ends(name,".snap") || ends(name,".flatpak")) return PROGRAM;
+    const char *so=strstr(name,".so.");
+    if (so && so[4] && strspn(so+4,"0123456789.")==strlen(so+4)) return COMPONENT;
+#endif
     if (!strcasecmp(name,".DS_Store") || !strcasecmp(name,"sleepimage") ||
         !strcasecmp(name,"kernel") || !strncasecmp(name,"swapfile",8) ||
         !strncmp(name,"._",2)) return SERVICE;
@@ -108,6 +119,12 @@ static bool allowedDevice(Scan *s,const struct stat *st){
 // Open each child relative to its parent, with no symlink traversal even on a rename.
 static void walk(Scan *s,Node *v,DIR *dir,const char *path,unsigned depth){
     const int fd=dirfd(dir);
+#if defined(__linux__) && defined(STATX_MNT_ID)
+    // Device numbers alone do not catch bind mounts of this same filesystem.
+    struct statx here;
+    bool checkMount=!statx(fd,"",AT_EMPTY_PATH,STATX_MNT_ID,&here)
+                    && (here.stx_mask & STATX_MNT_ID);
+#endif
     const size_t base=strlen(path);
     size_t pathCap=base+300;char *full=malloc(pathCap);
     unsigned cap=0;
@@ -161,6 +178,13 @@ static void walk(Scan *s,Node *v,DIR *dir,const char *path,unsigned depth){
             if(fstat(sub,&actual)||actual.st_dev!=st.st_dev||actual.st_ino!=st.st_ino){
                 close(sub);skip(s,full,MISSING,ESTALE);continue;
             }
+#if defined(__linux__) && defined(STATX_MNT_ID)
+            struct statx child;
+            if(checkMount && !statx(sub,"",AT_EMPTY_PATH,STATX_MNT_ID,&child)
+               && (child.stx_mask & STATX_MNT_ID) && here.stx_mnt_id!=child.stx_mnt_id){
+                close(sub);skip(s,full,VOLUME,0);continue;
+            }
+#endif
             nested=fdopendir(sub);
             if(!nested){int err=errno;close(sub);skip(s,full,reasonFor(err),err);continue;}
         }

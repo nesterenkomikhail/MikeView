@@ -48,7 +48,7 @@ fi
 mkdir "$work/volume"
 mv "$app" "$work/volume/"
 ln -s /Applications "$work/volume/Applications"
-dmg="$out/MikeView-0.5-macOS.dmg"
+dmg="$out/MikeView-1.0-macOS.dmg"
 hdiutil create -quiet -ov -format UDZO -fs HFS+ -volname MikeView -srcfolder "$work/volume" "$dmg"
 hdiutil verify "$dmg"
 mkdir "$work/attached"
