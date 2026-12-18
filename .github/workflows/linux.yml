@@ -1,0 +1,66 @@
+name: Build MikeView for Linux
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-22.04, arch: amd64}
+          - {runner: ubuntu-22.04-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends python3-gi python3-cairo gir1.2-gtk-3.0 desktop-file-utils xvfb xauth dbus-x11
+      - name: Test GTK and build the Debian and portable packages
+        run: bash linux/build.sh --test
+      - name: Install the package
+        run: |
+          sudo dpkg -i linux/out/*.deb
+          mikeview --version
+          test -f /usr/share/applications/mikeview.desktop
+      - uses: actions/upload-artifact@v6
+        with:
+          name: MikeView-linux-${{ matrix.arch }}
+          path: linux/out/
+          if-no-files-found: error
+          retention-days: 5
+  desktop:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: MikeView-linux-amd64
+          path: tested
+      - name: Install MikeView and Files
+        run: |
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends ./tested/*.deb xvfb xauth dbus-x11 nautilus libxtst6 x11-utils
+          mikeview --version
+      - name: Check single-click selection in Nautilus
+        run: |
+          export GDK_BACKEND=x11 NO_AT_BRIDGE=1 MIKEVIEW_TEST_DISPLAY=isolated
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session -- timeout 60s bash -ec '
+            nautilus --gapplication-service &
+            sleep 2
+            /usr/bin/python3 linux/test_selection.py /usr/bin/mikeview Nautilus
+          '
