@@ -51,7 +51,7 @@ int main(void){
     scanTree(&s,"/this-folder-does-not-exist-MikeView");assert(s.failed&&s.counts[MISSING]==1);freeScan(&s);
     unlink("Tool.app/part");rmdir("Tool.app");unlink("Фото 旅行/Space, тест.HEIC");rmdir("Фото 旅行");
     unlink("film.MOV");unlink("copy.MOV");unlink("zero");unlink("cycle");unlink("dangling");unlink("pipe");
-    chdir("/");assert(!rmdir(path));
+    assert(!chdir("/"));assert(!rmdir(path));
     puts("PASS: file sizes, Unicode paths, application bundles, skips, links, cancellation, colors and all map hit tests");
     return 0;
 }
