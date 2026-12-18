@@ -2,7 +2,7 @@
 
 MikeView is a portable disk space analyzer for Windows. It draws a map of your files so you can spot a large video, an old backup, or a folder full of small files at a glance. Hover over a rectangle to see the full path and size. Click once to open the containing folder in File Explorer with the file selected.
 
-**[Download MikeView 0.5 for Windows x64](https://github.com/nesterenkomikhail-pixel/MikeView/releases/download/v0.5/MikeView-0.5.exe)** · [Release notes](https://github.com/nesterenkomikhail-pixel/MikeView/releases/tag/v0.5)
+**[Download MikeView 0.5 for Windows x64](https://github.com/nesterenkomikhail/MikeView/releases/download/v0.5/MikeView-0.5.exe)** · [Release notes](https://github.com/nesterenkomikhail/MikeView/releases/tag/v0.5)
 
 ## Getting started
 
@@ -64,7 +64,7 @@ The script writes `MikeView-0.5.exe` and prints its SHA-256 checksum. To reprodu
 SOURCE_DATE_EPOCH=1797586622 sh build.sh
 ```
 
-SHA-256 for the [0.5 release](https://github.com/nesterenkomikhail-pixel/MikeView/releases/tag/v0.5)
+SHA-256 for the [0.5 release](https://github.com/nesterenkomikhail/MikeView/releases/tag/v0.5)
 
 ```text
 7676317eb4c702888efc0d7a38b37ed74bf0ec1235bb64f26c370cc7db713301
