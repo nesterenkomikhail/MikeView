@@ -19,6 +19,18 @@ static NSString *pathOf(Node *v) {
 static NSString *amount(uint64_t bytes) {
     return [NSByteCountFormatter stringFromByteCount:(long long)bytes countStyle:NSByteCountFormatterCountStyleFile];
 }
+static NSString *volumeSummary(NSString *path) {
+    NSURL *volume=nil;
+    [[NSURL fileURLWithPath:path isDirectory:YES] getResourceValue:&volume forKey:NSURLVolumeURLKey error:NULL];
+    NSString *root=volume.path?:@"/";
+    if([root isEqual:@"/System/Volumes/Data"] && ![path hasPrefix:root])root=@"/";
+    NSDictionary *d=[NSFileManager.defaultManager attributesOfFileSystemForPath:path error:NULL];
+    uint64_t total=[d[NSFileSystemSize] unsignedLongLongValue], available=[d[NSFileSystemFreeSize] unsignedLongLongValue];
+    BOOL known=d[NSFileSystemSize]&&d[NSFileSystemFreeSize]&&total&&available<=total;
+    return [NSString stringWithFormat:@"%@    %@ %@    %@ %@",root,
+            T("Used:","Занято:"),known?amount(total-available):@"—",
+            T("Free:","Свободно:"),known?amount(available):@"—"];
+}
 static NSString *number(uint64_t n) {
     return [NSNumberFormatter localizedStringFromNumber:@(n) numberStyle:NSNumberFormatterDecimalStyle];
 }
@@ -572,9 +584,11 @@ static NSTextField *cell(NSTableView *table,NSTableColumn *col,NSString *text) {
     back.enabled=folder&&folder->parent&&!working;
     list.hidden=!isList||working!=nil;canvas.hidden=isList||working!=nil;
     progress.hidden=working==nil;
-    if(working){pathField.stringValue=pending?:@"/";summary.stringValue=@"";return;}
-    pathField.stringValue=folder?pathOf(folder):@"MikeView";pathField.toolTip=pathField.stringValue;
-    summary.stringValue=folder?amount(folder->bytes):@"";
+    NSString *path=working?pending:(folder?pathOf(folder):nil);
+    pathField.stringValue=path?:@"MikeView";pathField.toolTip=path;
+    summary.stringValue=(!working&&folder&&lastPath)?volumeSummary(lastPath):@"";
+    summary.toolTip=summary.stringValue;
+    if(working)return;
     skipsMenu.title=[NSString stringWithFormat:@"%@ (%@)…",T("Skipped","Пропущено"),number(current?current->scan.skipped:0)];
     [table reloadData];
     [window makeFirstResponder:isList?(NSView *)table:canvas];
@@ -623,16 +637,17 @@ static NSTextField *cell(NSTableView *table,NSTableColumn *col,NSString *text) {
     b.bordered=NO;b.frame=NSMakeRect(x,10,32,32);return b;
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
-    NSString *language=[NSUserDefaults.standardUserDefaults stringForKey:@"Interface"]?:NSLocale.preferredLanguages.firstObject;
+    NSString *language=[NSUserDefaults.standardUserDefaults stringForKey:@"Interface"]?:@"en";
     russian=[language hasPrefix:@"ru"];
     testing=[NSProcessInfo.processInfo.arguments containsObject:@"--smoke-test"];
+    if(testing)russian=NO;
     CGFloat w=1060,h=690;
     NSRect screen=NSScreen.mainScreen.visibleFrame;
     if(screen.size.width>0){w=MAX(660,MIN(w,screen.size.width-60));h=MAX(420,MIN(h,screen.size.height-90));}
     window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,w,h)
         styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable
         backing:NSBackingStoreBuffered defer:NO];
-    window.delegate=self;window.releasedWhenClosed=NO;window.title=@"MikeView";window.contentMinSize=NSMakeSize(660,420);
+    window.delegate=self;window.releasedWhenClosed=NO;window.title=@"MikeView 1.1";window.contentMinSize=NSMakeSize(660,420);
     window.acceptsMouseMovedEvents=YES;
     DropArea *root=[[DropArea alloc] initWithFrame:NSMakeRect(0,0,w,h)];root.owner=self;
     [root registerForDraggedTypes:@[NSPasteboardTypeFileURL]];window.contentView=root;
@@ -644,11 +659,13 @@ static NSTextField *cell(NSTableView *table,NSTableColumn *col,NSString *text) {
     portrait.wantsLayer=YES;portrait.layer.cornerRadius=9;portrait.layer.masksToBounds=YES;[bar addSubview:portrait];
     choose=[self icon:@"folder" action:@selector(open:) x:57];[bar addSubview:choose];
     back=[self icon:@"chevron.up" action:@selector(up:) x:91];[bar addSubview:back];
-    pathField=label(@"MikeView",14,NSFontWeightSemibold);
-    pathField.frame=NSMakeRect(135,15,w-470,22);pathField.autoresizingMask=NSViewWidthSizable;
+    summary=label(@"",13,NSFontWeightSemibold);
+    summary.frame=NSMakeRect(135,26,w-348,20);summary.autoresizingMask=NSViewWidthSizable;
+    [bar addSubview:summary];
+    pathField=label(@"MikeView",12,NSFontWeightRegular);
+    pathField.textColor=NSColor.secondaryLabelColor;
+    pathField.frame=NSMakeRect(135,6,w-348,18);pathField.autoresizingMask=NSViewWidthSizable;
     [bar addSubview:pathField];
-    summary=label(@"",13,NSFontWeightMedium);summary.textColor=NSColor.secondaryLabelColor;summary.alignment=NSTextAlignmentRight;
-    summary.frame=NSMakeRect(w-330,16,112,19);summary.autoresizingMask=NSViewMinXMargin;[bar addSubview:summary];
     mode=[NSSegmentedControl segmentedControlWithLabels:@[@"Map",@"List"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(toggleList:)];
     mode.frame=NSMakeRect(w-202,11,149,30);mode.autoresizingMask=NSViewMinXMargin;
     [mode setWidth:70 forSegment:0];[mode setWidth:70 forSegment:1];[bar addSubview:mode];
@@ -704,6 +721,11 @@ static NSTextField *cell(NSTableView *table,NSTableColumn *col,NSString *text) {
     if(current->scan.failed||current->scan.files<3||!current->scan.skipped)exit(22);
     lastPath=dir;[self zoom:current->scan.root];[canvas display];
     if(canvas.tileCount<3)exit(23);
+    if(![summary.stringValue containsString:@"Used:"]||![summary.stringValue containsString:@"Free:"]||
+       [summary.stringValue containsString:@"—"])exit(27);
+    russian=YES;[self refresh];
+    if(![summary.stringValue containsString:@"Занято:"]||![summary.stringValue containsString:@"Свободно:"])exit(28);
+    russian=NO;[self refresh];
     NSPoint pos=NSMakePoint(38,60);
     Node *node=[canvas hit:pos bounds:NULL];
     if(!node||!finderURL(node)||![finderURL(node).path isEqual:pathOf(node)])exit(24);
