@@ -1,0 +1,114 @@
+name: Build MikeView for Windows
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build the portable Windows executable
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src debian:13-slim sh -ec '
+            apt-get -q update
+            apt-get install -y --no-install-recommends gcc binutils python3
+            SOURCE_DATE_EPOCH=1797586622 sh build.sh
+          '
+      - uses: actions/upload-artifact@v6
+        with:
+          name: MikeView-Windows
+          path: MikeView-1.1.exe
+          if-no-files-found: error
+          retention-days: 5
+  desktop:
+    needs: package
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: MikeView-Windows
+      - name: Check startup, menu language, persistence and both headers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Text;
+          using System.Runtime.InteropServices;
+          public static class MikeViewTest {
+            [DllImport("user32.dll")] public static extern IntPtr GetMenu(IntPtr window);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+            public static extern int GetMenuString(IntPtr menu, uint index, StringBuilder text, int length, uint flags);
+            [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr param, IntPtr data);
+            [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr window);
+            [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr window, IntPtr context);
+            [DllImport("gdi32.dll")] public static extern bool BitBlt(IntPtr dest,int x,int y,int width,int height,IntPtr src,int a,int b,uint op);
+          }
+          '@
+          function Read-FileMenu($handle) {
+            $name = [Text.StringBuilder]::new(100)
+            [void][MikeViewTest]::GetMenuString([MikeViewTest]::GetMenu($handle), 0, $name, 100, 1024)
+            return $name.ToString().Replace('&','')
+          }
+          function Start-MikeViewTest {
+            $app = Start-Process -FilePath "$PWD\MikeView-1.1.exe" -PassThru
+            for ($n = 0; $n -lt 100; $n++) {
+              Start-Sleep -Milliseconds 150
+              $app.Refresh()
+              if ($app.HasExited) { throw 'Unexpected exit' }
+              if ($app.MainWindowHandle -ne 0 -and $app.MainWindowTitle -eq 'MikeView 1.1') { return $app }
+            }
+            throw 'The main window was not found'
+          }
+          function Save-MikeViewHeader($handle, $name) {
+            Start-Sleep -Milliseconds 650
+            $image = [Drawing.Bitmap]::new(750,58)
+            $graphics = [Drawing.Graphics]::FromImage($image)
+            $dst = $graphics.GetHdc()
+            $src = [MikeViewTest]::GetDC($handle)
+            [void][MikeViewTest]::BitBlt($dst,0,0,750,58,$src,0,0,0xCC0020)
+            [void][MikeViewTest]::ReleaseDC($handle,$src)
+            $graphics.ReleaseHdc($dst)
+            $graphics.Dispose()
+            $image.Save("$PWD\header-$name.png",[Drawing.Imaging.ImageFormat]::Png)
+            $image.Dispose()
+          }
+          $app = Start-MikeViewTest
+          try {
+            $window = $app.MainWindowHandle
+            if ((Read-FileMenu $window) -ne 'File') { throw 'Default language must be English' }
+            # The scan disables menu actions until the initial map is ready.
+            for ($n = 0; $n -lt 240; $n++) {
+              [void][MikeViewTest]::SendMessageW($window,0x111,[IntPtr]15,[IntPtr]::Zero)
+              if ((Read-FileMenu $window) -eq 'Файл') { break }
+              Start-Sleep -Milliseconds 500
+            }
+            if ((Read-FileMenu $window) -ne 'Файл') { throw 'Failed to switch to Russian' }
+            Save-MikeViewHeader $window 'ru'
+            [void]$app.CloseMainWindow()
+            if (!$app.WaitForExit(8000)) { throw 'Application did not close' }
+            $app = Start-MikeViewTest
+            $window = $app.MainWindowHandle
+            if ((Read-FileMenu $window) -ne 'Файл') { throw 'Language was not restored' }
+            for ($n = 0; $n -lt 240; $n++) {
+              [void][MikeViewTest]::SendMessageW($window,0x111,[IntPtr]16,[IntPtr]::Zero)
+              if ((Read-FileMenu $window) -eq 'File') { break }
+              Start-Sleep -Milliseconds 500
+            }
+            if ((Read-FileMenu $window) -ne 'File') { throw 'Failed to restore English' }
+            Save-MikeViewHeader $window 'en'
+            Write-Output 'PASS Windows startup, English, Russian, persistence, English'
+          } finally {
+            if (!$app.HasExited) { [void]$app.CloseMainWindow() }
+          }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: MikeView-test-headers
+          path: header-*.png
+          retention-days: 1
