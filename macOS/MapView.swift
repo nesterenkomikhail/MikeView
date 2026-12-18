@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import AppKit
 
@@ -48,6 +49,35 @@ private final class Chart: ObservableObject {
         let q = OperationQueue(); q.maxConcurrentOperationCount = 1; q.qualityOfService = .userInitiated; return q
     }()
     private var request: Request?
+    private var offset = 0
+    private var checking = false
+
+    // A provider or a mounted volume can miss individual file events. Validate a
+    // bounded rotating sample of the visible map off the main thread as a backstop.
+    func verifyVisible(_ browser: Browser) {
+        guard !checking, let f = frame, !f.tiles.isEmpty else { return }
+        let count = min(512,f.tiles.count)
+        let first = offset % f.tiles.count
+        offset = (first+count) % f.tiles.count
+        checking = true
+        let key = request
+        DispatchQueue.global(qos:.utility).async { [weak self,weak browser] in
+            var stale = [String]()
+            for i in 0..<count {
+                let item = f.tiles[(first+i) % f.tiles.count].entry
+                if item.current() == nil { stale.append(item.path) }
+            }
+            let missing = stale
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.checking = false
+                if self.request == key && !missing.isEmpty {
+                    if browser?.preview != nil { print("Missing during visible tile check",missing.count) }
+                    browser?.record(missing)
+                }
+            }
+        }
+    }
     private var folderPath = ""
     func render(_ request: Request, _ entry: Entry) {
         guard request != self.request else { return }
@@ -177,11 +207,18 @@ struct DiskMap: View {
             .clipped()
             .onAppear { chart.render(key,folder) }
             .onChange(of:key) {
+                if browser.preview != nil { print("Redrawing map for",browser.details.files) }
                 browser.hovered = nil
                 chart.render($0,folder)
             }
             .onChange(of:chart.frame?.tiles.count) { count in
-                if let n = count, n > 0, browser.preview != nil { capturePreview(browser,chart.frame!) }
+                if let n = count, n > 0, browser.preview != nil, let frame = chart.frame {
+                    print("Rendered",n,"tiles")
+                    capturePreview(browser,frame)
+                }
+            }
+            .onReceive(Timer.publish(every:3,on:.main,in:.common).autoconnect()) { _ in
+                if NSApp.isActive || browser.preview != nil { chart.verifyVisible(browser) }
             }
             .onReceive(NotificationCenter.default.publisher(for:NSWindow.didResignKeyNotification)) { _ in chart.hover(nil,browser) }
             .onDisappear { browser.hovered = nil; chart.clear() }

@@ -92,6 +92,7 @@ final class Browser: ObservableObject {
     func launch() {
         guard !began else { return }
         began = true
+        if preview != nil { setbuf(stdout,nil) }
         volumesChanged()
         start(preview ?? "/")
     }
@@ -115,6 +116,7 @@ final class Browser: ObservableObject {
             self.record(paths,lost)
         }
         live = watch?.running == true
+        if preview != nil { print("Preview watcher",live,root) }
         queue.async { [weak self] in
             withExtendedLifetime(old) {}
             let disk = Space(root)
@@ -150,6 +152,7 @@ final class Browser: ObservableObject {
         message = language("Scan stopped","Сканирование остановлено")
     }
     func record(_ paths: [String], _ lost: Bool = false) {
+        if preview != nil { print("Preview changes",paths.prefix(4),lost) }
         if lost || paths.count + pending.count > 50_000 {
             full = true; pending.removeAll()
         } else if !full { pending.formUnion(paths) }
@@ -173,6 +176,7 @@ final class Browser: ObservableObject {
                     self.watch = nil; self.trail = []; self.snapshot = nil; self.space = nil
                     self.message = self.language("Folder unavailable","Папка недоступна"); return
                 }
+                if self.preview != nil { print("Snapshot after event",s.count.files) }
                 if s.root !== current.root {
                     var route = [s.root]
                     for old in self.trail.dropFirst() {
