@@ -1,33 +1,43 @@
 # MikeView
 
-MikeView is a portable disk space analyzer for Windows. It draws a map of your files so you can spot a large video, an old backup, or a folder full of small files at a glance. Hover over a rectangle to see the full path and size. Click once to open the containing folder in File Explorer with the file selected.
+**Find the files taking up space on your Mac or Windows PC.** MikeView turns a drive or folder into a color-coded map. Hover over a rectangle to see the file's full path and size. Click once to select it in Finder or File Explorer.
 
-**[Download MikeView 0.5 for Windows x64](https://github.com/nesterenkomikhail/MikeView/releases/download/v0.5/MikeView-0.5.exe)** · [Release notes](https://github.com/nesterenkomikhail/MikeView/releases/tag/v0.5)
+## Download MikeView 0.5
 
-## Getting started
+| Platform | Download | Requirements |
+| --- | --- | --- |
+| macOS | [MikeView-0.5-macOS.dmg](https://github.com/nesterenkomikhail/MikeView/releases/download/v0.5.0/MikeView-0.5-macOS.dmg) | macOS 12 or later, Apple silicon or Intel |
+| Windows | [MikeView-0.5.exe](https://github.com/nesterenkomikhail/MikeView/releases/download/v0.5.0/MikeView-0.5.exe) | Windows 10 version 1703 or later, or Windows 11, x64 |
 
-Run `MikeView-0.5.exe` on Windows 10 version 1703 or later, or Windows 11. No installation is required. MikeView scans locally, leaves your files unchanged, and sends no telemetry.
+[Release notes](https://github.com/nesterenkomikhail/MikeView/releases/tag/v0.5.0) · [SHA-256 checksums](https://github.com/nesterenkomikhail/MikeView/releases/download/v0.5.0/SHA256SUMS.txt) · [Freeware license](LICENSE.txt)
 
-MikeView starts scanning `C:\` when you launch it. To scan a different drive or folder, press **Esc** to stop the current scan, then press **Ctrl+O** or drag a folder into the window.
+MikeView is free to use at home and at work. Scans run locally. MikeView reads file metadata, leaves your files unchanged and sends no telemetry.
 
-Choose **View → Language → English** to switch the interface to English. If the menus appear in Russian, open the second menu and select **English** from its last submenu.
+**Mac.** Open the disk image and drag MikeView into Applications. Launch it from Applications to scan your startup disk. This build has an ad hoc signature and has not been notarized by Apple. macOS may block the first launch. Review [Apple's guidance](https://support.apple.com/en-us/102445) before deciding whether to open it. You can also build from source. If you decline access to a folder, the scan continues and lists that folder in the skipped items report.
+
+**Windows.** Run the portable executable. No installation is required. MikeView starts scanning `C:\` when you launch it.
 
 ## Exploring the map
 
-Each rectangle represents a file. Its area reflects the file's logical size, and its color indicates the file type. Files in the same folder appear together.
+Each rectangle represents a file. Its area reflects the file's logical size, and its color indicates the file type. Files in the same folder appear together. On macOS, each application bundle appears as one tile. Click it to select the application in Finder.
 
-| Action | Control |
-| --- | --- |
-| Zoom in on a folder | Click its label |
-| Go up one level | Backspace |
-| Switch between Map and List | Tab |
-| Select a file in File Explorer | Single-click it on the map, or double-click it in the list |
-| Copy the selected path | Ctrl+C |
-| Refresh the scan | F5 |
-| Stop scanning | Esc |
-| Show keyboard shortcuts | F1 |
+Press **Esc** to stop a scan. Choose **File → Open Folder** or drop a folder into the window to scan a different location. The interface is available in English and Russian under **View → Language**.
 
-Choose **View → Highlight by type** to focus on one category. For example, choose **Video** to see how much of a folder consists of video files.
+| Action | macOS | Windows |
+| --- | --- | --- |
+| Open a folder | ⌘O | Ctrl+O |
+| Zoom in | Click a folder label or ⌘-click a file | Click a folder label |
+| Go up one level | ⌘↑ or Delete | Backspace |
+| Switch between Map and List | Tab | Tab |
+| Select a file in Finder or File Explorer | Single-click on the map | Single-click on the map |
+| Reveal a file in List view | Double-click or Return | Double-click or Enter |
+| Copy a path | ⌘C | Ctrl+C |
+| Refresh | ⌘R | F5 |
+| Stop scanning | Esc | Esc |
+
+### File colors
+
+Choose **View → Highlight by Type** to focus on one category. For example, choose **Video** to see how much of a folder consists of video files.
 
 | Color | File type | Examples |
 | --- | --- | --- |
@@ -36,36 +46,44 @@ Choose **View → Highlight by type** to focus on one category. For example, cho
 | Yellow | Audio | MP3, FLAC, WAV |
 | Green | Documents | PDF, DOCX, XLSX |
 | Emerald | Other | Files with unrecognized extensions |
-| Cyan | Archives and disk images | ZIP, 7Z, ISO |
-| Blue | Applications | EXE, MSI, MSIX |
-| Indigo | Libraries | DLL, OCX, LIB |
+| Cyan | Archives and disk images | ZIP, DMG, ISO |
+| Blue | Applications | APP, EXE, MSI |
+| Indigo | Libraries | DYLIB, DLL, LIB |
 | Violet | Source code | C, Python, JavaScript |
-| Gray | System and temporary files | `pagefile.sys`, `hiberfil.sys`, TMP |
+| Gray | System and temporary files | Swap files, system logs, TMP |
 
-## Understanding the results
+### Reading the results
 
-**Why does the total differ from Windows drive properties?** MikeView adds up logical file sizes. Disk allocation, compression, and sparse files can change how many bytes a file occupies on disk. Each hard link counts separately. Zero-byte files appear in List view.
+**Why does the total differ from drive properties?** MikeView adds up logical file sizes. Disk allocation, compression, sparse files and APFS clones can affect actual storage use. Each hard link counts separately. Zero-byte files appear in List view.
 
-**What did the scan skip?** Open **File → Skipped** or click **Skipped** in **Drive information**. The report lists full paths and reasons. You can filter by reason, copy a path, or copy the filtered list. MikeView skips inaccessible entries and reparse points, including symbolic links and junctions. If a folder is skipped, its contents are excluded from the scan.
+**What did the scan skip?** Open **File → Skipped** or click **Skipped** in **Drive Information**. The report lists full paths and reasons. You can filter by reason, copy a path or copy the filtered list. Skipped folders exclude their contents. The scanner avoids following symbolic links. On macOS it also skips separate volumes and the duplicate path to the startup disk's Data volume. Select an external volume directly to examine it.
 
 ## Building from source
 
-MikeView is written in C using the Win32 API. [MikeView.c](MikeView.c) includes the icon resources and a MinGW-w64 build command.
+### macOS
 
-To cross-compile on x86-64 Linux, use GCC, GNU Binutils with the `i386pep` linker target, Python 3, and standard shell utilities. Run the following command from the repository root.
+The [macOS sources](macOS) use Objective-C, AppKit and C. With Xcode Command Line Tools installed on a Mac, run the following command at the repository root.
+
+```sh
+bash macOS/build.sh
+```
+
+The script runs the core tests, builds both CPU architectures, signs the app locally, and creates and verifies `macOS/out/MikeView-0.5-macOS.dmg`. Add `--test` for the AppKit smoke test in a graphical session with Python 3 installed.
+
+### Windows
+
+[MikeView.c](MikeView.c) uses C and the Win32 API. It includes the icon and a MinGW-w64 build command. To cross-compile from x86-64 Linux, use GCC, GNU Binutils with the `i386pep` linker target, Python 3 and standard shell utilities.
 
 ```sh
 sh build.sh
 ```
 
-The script writes `MikeView-0.5.exe` and prints its SHA-256 checksum. To reproduce the 0.5 release build, use Debian GCC 14.2.0 and GNU Binutils 2.44 with the original build timestamp.
+To reproduce the Windows 0.5 release build, use Debian GCC 14.2.0 and GNU Binutils 2.44 with the original build timestamp.
 
 ```sh
 SOURCE_DATE_EPOCH=1797586622 sh build.sh
 ```
 
-SHA-256 for the [0.5 release](https://github.com/nesterenkomikhail/MikeView/releases/tag/v0.5)
+## License
 
-```text
-7676317eb4c702888efc0d7a38b37ed74bf0ec1235bb64f26c370cc7db713301
-```
+MikeView is **freeware** for personal, educational and business use. The source is available for inspection and internal builds. See [LICENSE.txt](LICENSE.txt) for the full terms.

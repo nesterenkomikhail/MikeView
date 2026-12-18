@@ -1,0 +1,22 @@
+MikeView Freeware License
+Copyright (c) 2026 Mikhail Nesterenko
+
+You may download, install and use MikeView free of charge on any number of
+computers for personal, educational and business purposes. You may make
+backup copies and install the software throughout your organization.
+
+You may inspect the source code and compile it for your own use or for
+internal use within your organization. You may share links to the official
+MikeView releases. GitHub users retain the rights granted by GitHub's Terms
+of Service, including the right to view and fork the repository on GitHub.
+
+This license does not grant permission to sell MikeView, redistribute it
+outside your organization, publish modified versions, or reuse its source
+code or artwork in other products. Please contact the author for separate
+permission. Rights provided by applicable law are unaffected.
+
+MikeView is provided as is, without warranties. To the extent permitted
+by law, the author is not liable for loss or damage arising from its use.
+
+Official downloads
+https://github.com/nesterenkomikhail/MikeView/releases
