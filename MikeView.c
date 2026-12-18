@@ -1199,7 +1199,7 @@ static void fillMenu(Menus *m,H menu){
   }
   separator(menu);
   entry(menu,DARK,TR("Тёмная тема","Dark theme"),idle,dark);
-  H langs=submenu(menu,TR("Язык","Language"),idle);
+  H langs=submenu(menu,TR("Язык","Language"),1);
   if(langs){entry(langs,RUS,L"Русский",1,!english);entry(langs,ENG,L"English",1,english);}
  }else if(menu==m->go){
   entry(menu,UP,TR("&На уровень вверх\tBackspace","&Up one level\tBackspace"),ready&&view->parent,0);
@@ -1532,7 +1532,7 @@ static void command(int id){
  if(!id)return;
  if(id==QUIT){PostMessageW(win,0x10,0,0);return;}
  if(id==ABOUT){note(TR("MikeView 1.1   ·   Windows x64\n\nКарта файлов и папок. Программа работает в режиме чтения.","MikeView 1.1   ·   Windows x64\n\nRead-only file and folder treemap."));return;}
- if(running&&id!=HELP){if(id==CANCEL)running->cancel=1;return;}
+ if(running&&id!=HELP&&id!=RUS&&id!=ENG){if(id==CANCEL)running->cancel=1;return;}
  if(id>=DISK&&id<DISK+26){W root[4]={'A'+id-DISK,':','\\',0};startScan(root);return;}
  if(id>=LEVEL&&id<LEVEL+4){relief=id-LEVEL;dirty=1;}
  if(id>=FILTER&&id<FILTER+KINDS){filter=id-FILTER;dirty=1;}
