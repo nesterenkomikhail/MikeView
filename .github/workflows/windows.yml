@@ -79,33 +79,40 @@ jobs:
             $image.Save("$PWD\header-$name.png",[Drawing.Imaging.ImageFormat]::Png)
             $image.Dispose()
           }
+          function Send-TestCommand($handle, $command) {
+            [void][MikeViewTest]::SendMessageW($handle, 0x111, [IntPtr]$command, [IntPtr]::Zero)
+          }
+          function Test-Header($handle, $choice, $expected, $suffix) {
+            # Change language while the C drive scan is active, then use an isolated test drive.
+            Send-TestCommand $handle $choice
+            $label = Read-FileMenu $handle
+            Write-Output "Menu after command $choice = $label"
+            if ($label -ne $expected) { throw "Expected $expected, got $label" }
+            Send-TestCommand $handle 7
+            Start-Sleep -Seconds 2
+            Send-TestCommand $handle 121
+            Start-Sleep -Seconds 2
+            Save-MikeViewHeader $handle $suffix
+          }
+          $sample = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\mikeview-sample"
+          'Example' | Set-Content "$sample\example.txt"
+          subst V: $sample.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot map sample drive' }
           $app = Start-MikeViewTest
           try {
             $window = $app.MainWindowHandle
             if ((Read-FileMenu $window) -ne 'File') { throw 'Default language must be English' }
-            # The scan disables menu actions until the initial map is ready.
-            for ($n = 0; $n -lt 240; $n++) {
-              [void][MikeViewTest]::SendMessageW($window,0x111,[IntPtr]15,[IntPtr]::Zero)
-              if ((Read-FileMenu $window) -eq 'Файл') { break }
-              Start-Sleep -Milliseconds 500
-            }
-            if ((Read-FileMenu $window) -ne 'Файл') { throw 'Failed to switch to Russian' }
-            Save-MikeViewHeader $window 'ru'
+            Test-Header $window 15 'Файл' 'ru'
             [void]$app.CloseMainWindow()
             if (!$app.WaitForExit(8000)) { throw 'Application did not close' }
             $app = Start-MikeViewTest
             $window = $app.MainWindowHandle
             if ((Read-FileMenu $window) -ne 'Файл') { throw 'Language was not restored' }
-            for ($n = 0; $n -lt 240; $n++) {
-              [void][MikeViewTest]::SendMessageW($window,0x111,[IntPtr]16,[IntPtr]::Zero)
-              if ((Read-FileMenu $window) -eq 'File') { break }
-              Start-Sleep -Milliseconds 500
-            }
-            if ((Read-FileMenu $window) -ne 'File') { throw 'Failed to restore English' }
-            Save-MikeViewHeader $window 'en'
+            Test-Header $window 16 'File' 'en'
             Write-Output 'PASS Windows startup, English, Russian, persistence, English'
           } finally {
             if (!$app.HasExited) { [void]$app.CloseMainWindow() }
+            subst V: /D
           }
       - uses: actions/upload-artifact@v6
         with:
