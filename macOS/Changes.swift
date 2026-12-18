@@ -1,0 +1,111 @@
+import Foundation
+import CoreServices
+import Darwin
+
+// Keep the event stream on the main queue. Install it before beginning the scan,
+// so removing an item during a long scan cannot leave it on the final map.
+final class ChangeStream {
+    private var stream: FSEventStreamRef?
+    private let handler: ([String],Bool) -> Void
+    init(_ path: String, _ change: @escaping ([String],Bool) -> Void) {
+        handler = change
+        var context = FSEventStreamContext(version:0,info:Unmanaged.passUnretained(self).toOpaque(),
+                                            retain:nil,release:nil,copyDescription:nil)
+        let flags = UInt32(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagWatchRoot)
+        stream = FSEventStreamCreate(nil,{ _,context,count,paths,flags,_ in
+            guard let context = context else { return }
+            let owner = Unmanaged<ChangeStream>.fromOpaque(context).takeUnretainedValue()
+            let strings = paths.assumingMemoryBound(to:UnsafePointer<CChar>.self)
+            var dirty = [String]()
+            var lost = false
+            for i in 0..<count {
+                let f = flags[i]
+                if f & UInt32(kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged |
+                              kFSEventStreamEventFlagUnmount) != 0 { lost = true }
+                let changes = UInt32(kFSEventStreamEventFlagItemRemoved | kFSEventStreamEventFlagItemRenamed |
+                                     kFSEventStreamEventFlagItemModified | kFSEventStreamEventFlagItemCreated |
+                                     kFSEventStreamEventFlagItemInodeMetaMod)
+                if f & changes != 0 {
+                    dirty.append(String(cString:strings[i]))
+                    if dirty.count == 4096 { lost = true; break }
+                }
+            }
+            if !dirty.isEmpty || lost { owner.handler(dirty,lost) }
+        },&context,[path] as CFArray,FSEventStreamEventId(kFSEventStreamEventIdSinceNow),0.45,flags)
+        if let s = stream {
+            FSEventStreamSetDispatchQueue(s,DispatchQueue.main)
+            if !FSEventStreamStart(s) {
+                FSEventStreamInvalidate(s); FSEventStreamRelease(s); stream = nil
+            }
+        }
+    }
+    var running: Bool { stream != nil }
+    deinit {
+        if let s = stream {
+            FSEventStreamStop(s); FSEventStreamInvalidate(s); FSEventStreamRelease(s)
+        }
+    }
+}
+
+private final class Pending {
+    var targets = [String:Pending]()
+    var check = false
+    func include(_ relative: Substring) {
+        var node = self
+        for part in relative.split(separator:"/") {
+            let key = String(part)
+            if let next = node.targets[key] { node = next }
+            else { let child = Pending(); node.targets[key] = child; node = child }
+        }
+        node.check = true
+    }
+}
+extension Snapshot {
+    // Rebuild only affected ancestors. A previous frame can safely retain the old tree.
+    // Brand-new names are picked up by Refresh, never guessed from a rename event.
+    func excludingStale(_ changed: Set<String>, full: Bool = false) -> Snapshot? {
+        let start = root.path
+        let prefix = start == "/" ? "/" : start + "/"
+        let data = "/System/Volumes/Data"
+        let pending = Pending()
+        pending.check = true
+        for raw in changed {
+            var path = raw
+            if !start.hasPrefix(data+"/") && start != data && path.hasPrefix(data+"/") {
+                path = String(path.dropFirst(data.count))
+            }
+            if path.hasPrefix(prefix) { pending.include(path.dropFirst(prefix.count)) }
+        }
+        var totals = count
+        func subtract(_ e: Entry) {
+            if e.folder {
+                totals.folders -= 1
+                e.children.forEach(subtract)
+            } else {
+                totals.files -= 1
+                if e.sharing == .hardLink { totals.links -= 1 }
+                if e.sharing == .clone { totals.clones -= 1 }
+            }
+        }
+        func patch(_ e: Entry, _ pending: Pending?) -> Entry? {
+            if full || pending?.check == true {
+                guard let m = e.current() else { subtract(e); return nil }
+                if !e.folder && (m.logical != e.logical || m.allocated != e.allocated) {
+                    return Entry(e.base,e.name,m,e.sharing == .clone ? .unique : e.sharing)
+                }
+            }
+            guard e.folder, full || pending?.targets.isEmpty == false else { return e }
+            var children: [Entry]?
+            for (i,c) in e.children.enumerated() {
+                let target = pending?.targets[c.name]
+                let next = (full || target != nil) ? patch(c,target) : c
+                if next !== c && children == nil { children = Array(e.children.prefix(i)) }
+                if children != nil, let next = next { children?.append(next) }
+            }
+            guard let items = children else { return e }
+            return Entry(e.base,e.name,e.identity,items)
+        }
+        guard let updated = patch(root,pending) else { return nil }
+        return Snapshot(root:updated,skips:skips,count:totals,seconds:seconds)
+    }
+}

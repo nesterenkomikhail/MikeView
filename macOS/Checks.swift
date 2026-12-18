@@ -46,11 +46,44 @@ struct Checks {
         }
         verify(result.root)
         print("PASS exact bytes, sparse 2 TB, Unicode, duplicate names, app, hard link, trash and symlink")
+        let tileSize = CGSize(width:870,height:512)
+        for scale: CGFloat in [1,2] {
+            var options = MapOptions()
+            options.labels = false
+            let frame = Painter(tileSize,scale,options).draw(result.root)!
+            precondition(frame.tiles.count >= 4)
+            for tile in frame.tiles {
+                let p = CGPoint(x:tile.rect.midX,y:tile.rect.midY)
+                precondition(frame.hit(p)?.entry === tile.entry, "Hit testing mismatch")
+                precondition(tile.entry.current() != nil && tile.entry.charge > 0)
+            }
+            precondition(frame.hit(CGPoint(x:-1,y:0)) == nil && frame.hit(CGPoint(x:870,y:1)) == nil)
+        }
+        print("PASS 1x and Retina map hit tests")
         let old = result.root.children.first{$0.name == "A # % & B.pdf"}!
         try fm.moveItem(atPath:old.path,toPath:root+"/renamed.pdf")
         precondition(old.current() == nil)
         try Data([1]).write(to:URL(fileURLWithPath:old.path))
         precondition(old.current() == nil,"Replaced file must not be revealed")
+        let patched = result.excludingStale([old.path])!
+        precondition(patched.count.files == result.count.files-1 && patched.root.charge == result.root.charge-old.charge)
+        precondition(!patched.root.children.contains { $0.name == old.name })
+        let movie = patched.root.children.first { $0.name.hasSuffix(".mov") }!
+        var removed = false
+        let monitor = ChangeStream(root) { paths, lost in
+            if paths.contains(where: { $0.hasSuffix(movie.name) }) {
+                let updated = patched.excludingStale(Set(paths),full:lost)!
+                removed = !updated.root.children.contains { $0.name == movie.name } && updated.root.charge < patched.root.charge
+            }
+        }
+        precondition(monitor.running)
+        try fm.removeItem(atPath:movie.path)
+        let deadline = Date().addingTimeInterval(10)
+        while !removed && Date() < deadline {
+            RunLoop.main.run(until:Date().addingTimeInterval(0.1))
+        }
+        withExtendedLifetime(monitor) { precondition(removed,"Live deletion event not applied") }
+        print("PASS live removal via FSEvents including parent totals")
         let cancel = DiskScan()
         cancel.cancel()
         do { _ = try cancel.run(root); fatalError("Cancelled") } catch ScanError.stopped {}

@@ -238,7 +238,11 @@ final class DiskScan {
     }
     func run(_ path: String, onProgress: @escaping (Count,String) -> Void = { _,_ in }) throws -> Snapshot {
         progress = onProgress
-        defer { progress = { _,_ in } }
+        defer {
+            progress = { _,_ in }
+            streams.removeAll(); directories.removeAll(); links.removeAll(); skipped.removeAll()
+            bufferPool.forEach { $0.deallocate() }; bufferPool.removeAll()
+        }
         let start = ProcessInfo.processInfo.systemUptime
         try tick(path)
         for part in path.split(separator:"/") {
