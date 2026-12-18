@@ -1,35 +1,57 @@
 # MikeView
 
-**Find the files taking up space on your Mac or Windows PC.** MikeView turns a drive or folder into a color-coded map. Hover over a rectangle to see the file's full path and size. Click once to select it in Finder or File Explorer.
+**Find the files taking up space on Linux, macOS or Windows.** MikeView turns a drive or folder into a color-coded map. Hover over a rectangle to see the file's full path and size. Click once to select it in your file manager.
 
-## Download MikeView 0.5
+## Download MikeView 1.1
 
 | Platform | Download | Requirements |
 | --- | --- | --- |
-| macOS | [MikeView-0.5-macOS.dmg](https://github.com/nesterenkomikhail/MikeView/releases/download/v0.5.0/MikeView-0.5-macOS.dmg) | macOS 12 or later, Apple silicon or Intel |
-| Windows | [MikeView-0.5.exe](https://github.com/nesterenkomikhail/MikeView/releases/download/v0.5.0/MikeView-0.5.exe) | Windows 10 version 1703 or later, or Windows 11, x64 |
+| Ubuntu / Linux · Intel and AMD | [Debian package](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1-linux-amd64.deb) · [Portable archive](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1-linux-amd64.tar.gz) | 64-bit x86 desktop, Ubuntu 22.04 or later |
+| Ubuntu / Linux · ARM | [Debian package](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1-linux-arm64.deb) · [Portable archive](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1-linux-arm64.tar.gz) | 64-bit ARM desktop, Ubuntu 22.04 or later |
+| macOS | [MikeView-1.1-macOS.dmg](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1-macOS.dmg) | macOS 12 or later, Apple silicon or Intel |
+| Windows | [MikeView-1.1.exe](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/MikeView-1.1.exe) | Windows 10 version 1703 or later, or Windows 11, x64 |
 
-[Release notes](https://github.com/nesterenkomikhail/MikeView/releases/tag/v0.5.0) · [SHA-256 checksums](https://github.com/nesterenkomikhail/MikeView/releases/download/v0.5.0/SHA256SUMS.txt) · [Freeware license](LICENSE.txt)
+[Release notes](https://github.com/nesterenkomikhail/MikeView/releases/tag/v1.1) · [SHA-256 checksums](https://github.com/nesterenkomikhail/MikeView/releases/download/v1.1/SHA256SUMS.txt) · [Freeware license](LICENSE.txt)
 
 MikeView is free to use at home and at work. Scans run locally. MikeView reads file metadata, leaves your files unchanged and sends no telemetry.
+
+### Ubuntu and Linux
+
+Most Intel and AMD computers use **amd64**. Run `dpkg --print-architecture` if you are unsure. Open the downloaded `.deb` in your software installer or run this command in the download folder, replacing `amd64` with `arm64` for an ARM computer.
+
+```sh
+sudo apt install ./MikeView-1.1-linux-amd64.deb
+```
+
+Launch **MikeView** from the applications menu. The first scan starts at `/` and stays on that filesystem. If `/home` is a separate mount, choose **File → Home folder**. Open an external drive with **Ctrl+O**. Run MikeView as a regular user. Protected folders are listed under **File → Skipped**.
+
+For portable use, extract the archive and run `./mikeview` inside the extracted folder. You can also specify a folder, for example `./mikeview "$HOME/Downloads"`. The portable build requires glibc 2.35 or later, Python 3.10 or later, PyGObject, pycairo and GTK 3. On Ubuntu, install them with `sudo apt install python3 python3-gi python3-cairo gir1.2-gtk-3.0`.
+
+Clicking a tile asks a compatible file manager such as GNOME Files (Nautilus) or Thunar to select the file using `org.freedesktop.FileManager1.ShowItems`. The file is never executed. If the file manager declines the request, MikeView selects the item in its own list and offers to copy the path.
+
+### macOS and Windows
 
 **Mac.** Open the disk image and drag MikeView into Applications. Launch it from Applications to scan your startup disk. This build has an ad hoc signature and has not been notarized by Apple. macOS may block the first launch. Review [Apple's guidance](https://support.apple.com/en-us/102445) before deciding whether to open it. You can also build from source. If you decline access to a folder, the scan continues and lists that folder in the skipped items report.
 
 **Windows.** Run the portable executable. No installation is required. MikeView starts scanning `C:\` when you launch it.
 
+## Reading the header
+
+**Used** and **Free** appear next to the drive letter or volume path. They show filesystem usage reported by the operating system for the whole volume. They stay the same as you zoom into a folder. Refresh the scan to update the figures. On Windows, **Files** counts the files in the current view, including subfolders.
+
 ## Exploring the map
 
 Each rectangle represents a file. Its area reflects the file's logical size, and its color indicates the file type. Files in the same folder appear together. On macOS, each application bundle appears as one tile. Click it to select the application in Finder.
 
-Press **Esc** to stop a scan. Choose **File → Open Folder** or drop a folder into the window to scan a different location. The interface is available in English and Russian under **View → Language**.
+Press **Esc** to stop a scan. Choose **File → Open Folder** or drop a folder into the window to scan a different location. MikeView starts in English. Choose **View → Language → Русский** for Russian or **Вид → Язык → English** to switch back. MikeView remembers your choice on this computer.
 
-| Action | macOS | Windows |
+| Action | macOS | Windows and Linux |
 | --- | --- | --- |
 | Open a folder | ⌘O | Ctrl+O |
 | Zoom in | Click a folder label or ⌘-click a file | Click a folder label |
 | Go up one level | ⌘↑ or Delete | Backspace |
 | Switch between Map and List | Tab | Tab |
-| Select a file in Finder or File Explorer | Single-click on the map | Single-click on the map |
+| Select a file in the file manager | Single-click on the map | Single-click on the map |
 | Reveal a file in List view | Double-click or Return | Double-click or Enter |
 | Copy a path | ⌘C | Ctrl+C |
 | Refresh | ⌘R | F5 |
@@ -47,8 +69,8 @@ Choose **View → Highlight by Type** to focus on one category. For example, cho
 | Green | Documents | PDF, DOCX, XLSX |
 | Emerald | Other | Files with unrecognized extensions |
 | Cyan | Archives and disk images | ZIP, DMG, ISO |
-| Blue | Applications | APP, EXE, MSI |
-| Indigo | Libraries | DYLIB, DLL, LIB |
+| Blue | Applications | APP, EXE, DEB, RPM |
+| Indigo | Libraries | DYLIB, DLL, SO |
 | Violet | Source code | C, Python, JavaScript |
 | Gray | System and temporary files | Swap files, system logs, TMP |
 
@@ -60,6 +82,17 @@ Choose **View → Highlight by Type** to focus on one category. For example, cho
 
 ## Building from source
 
+### Linux
+
+The [Linux front end](linux) uses GTK 3 and Python. The C engine shares the scanner and map renderer in [macOS](macOS). On an Ubuntu desktop, run the following from the repository root.
+
+```sh
+sudo apt install build-essential python3-gi python3-cairo gir1.2-gtk-3.0 desktop-file-utils xvfb xauth
+bash linux/build.sh --test
+```
+
+The build produces a Debian package and portable archive in `linux/out/` for the current CPU. The [Linux workflow](.github/workflows/linux.yml) also runs a selection test against Nautilus in an isolated graphical session.
+
 ### macOS
 
 The [macOS sources](macOS) use Objective-C, AppKit and C. With Xcode Command Line Tools installed on a Mac, run the following command at the repository root.
@@ -68,7 +101,7 @@ The [macOS sources](macOS) use Objective-C, AppKit and C. With Xcode Command Lin
 bash macOS/build.sh
 ```
 
-The script runs the core tests, builds both CPU architectures, signs the app locally, and creates and verifies `macOS/out/MikeView-0.5-macOS.dmg`. Add `--test` for the AppKit smoke test in a graphical session with Python 3 installed.
+The script runs the core tests, builds both CPU architectures, signs the app locally, and creates and verifies `macOS/out/MikeView-1.1-macOS.dmg`. Add `--test` for the AppKit smoke test in a graphical session with Python 3 installed.
 
 ### Windows
 
@@ -78,7 +111,7 @@ The script runs the core tests, builds both CPU architectures, signs the app loc
 sh build.sh
 ```
 
-To reproduce the Windows 0.5 release build, use Debian GCC 14.2.0 and GNU Binutils 2.44 with the original build timestamp.
+To reproduce the Windows 1.1 release build, use Debian GCC 14.2.0 and GNU Binutils 2.44 with the original build timestamp.
 
 ```sh
 SOURCE_DATE_EPOCH=1797586622 sh build.sh
