@@ -31,10 +31,15 @@ struct Tracking: NSViewRepresentable {
     func updateNSView(_ view: Surface, context: Context) { view.input = self }
 }
 private struct Request: Equatable {
-    let id: ObjectIdentifier
+    // Keep the exact immutable folder alongside its layout. On older SwiftUI
+    // versions an onChange closure can still capture the previous view value.
+    let folder: Entry
     let size: CGSize
     let scale: CGFloat
     let options: MapOptions
+    static func == (lhs: Request, rhs: Request) -> Bool {
+        lhs.folder === rhs.folder && lhs.size == rhs.size && lhs.scale == rhs.scale && lhs.options == rhs.options
+    }
 }
 private struct Tip {
     let tile: Tile
@@ -79,7 +84,8 @@ private final class Chart: ObservableObject {
         }
     }
     private var folderPath = ""
-    func render(_ request: Request, _ entry: Entry) {
+    func render(_ request: Request) {
+        let entry = request.folder
         guard request != self.request else { return }
         let previous = self.request
         self.request = request; queue.cancelAllOperations()
@@ -99,6 +105,9 @@ private final class Chart: ObservableObject {
             if task.isCancelled { return }
             DispatchQueue.main.async {
                 if let self = self, request == self.request {
+                    if CommandLine.arguments.contains("--smoke-test") {
+                        print("Drawing completed",frame?.tiles.count ?? 0)
+                    }
                     self.frame = frame
                     self.tip = nil
                 }
@@ -174,7 +183,7 @@ struct DiskMap: View {
     }
     var body: some View {
         GeometryReader { proxy in
-            let key = Request(id:folder.id,size:proxy.size,scale:scale,options:browser.options)
+            let key = Request(folder:folder,size:proxy.size,scale:scale,options:browser.options)
             ZStack(alignment:.topLeading) {
                 Color(red:0.05,green:0.085,blue:0.14)
                 if let frame = chart.frame {
@@ -191,8 +200,8 @@ struct DiskMap: View {
                             .offset(x:label.rect.minX,y:label.rect.minY)
                     }
                     Tracking(move:{ chart.hover($0,browser) },press:{ p, zoom in
-                        if let tile = frame.hit(p) { chart.hover(nil,browser); browser.select(tile.entry,zoom:zoom) }
-                    },menu:{ p in if let t = frame.hit(p) { menu(t.entry) } })
+                        if let tile = chart.frame?.hit(p) { chart.hover(nil,browser); browser.select(tile.entry,zoom:zoom) }
+                    },menu:{ p in if let t = chart.frame?.hit(p) { menu(t.entry) } })
                     .frame(maxWidth:.infinity,maxHeight:.infinity)
                     if let tip = chart.tip {
                         let box = tip.tile.rect
@@ -205,11 +214,11 @@ struct DiskMap: View {
                 }
             }
             .clipped()
-            .onAppear { chart.render(key,folder) }
+            .onAppear { chart.render(key) }
             .onChange(of:key) {
                 if browser.preview != nil { print("Redrawing map for",browser.details.files) }
                 browser.hovered = nil
-                chart.render($0,folder)
+                chart.render($0)
             }
             .onChange(of:chart.frame?.tiles.count) { count in
                 if let n = count, n > 0, browser.preview != nil, let frame = chart.frame {
