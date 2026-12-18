@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>MikeView</string>
+  <key>CFBundleDisplayName</key><string>MikeView</string>
+  <key>CFBundleIdentifier</key><string>com.github.nesterenkomikhail.MikeView</string>
+  <key>CFBundleExecutable</key><string>MikeView</string>
+  <key>CFBundleIconFile</key><string>MikeView.icns</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.5.0</string>
+  <key>CFBundleVersion</key><string>5</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>ru</string></array>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+  <key>NSDesktopFolderUsageDescription</key><string>MikeView reads file names and sizes to map disk usage on your Desktop.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>MikeView reads file names and sizes to map disk usage in Documents.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>MikeView reads file names and sizes to map disk usage in Downloads.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>MikeView reads file names and sizes on the volume you choose.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>MikeView reads file names and sizes on the network volume you choose.</string>
+</dict>
+</plist>
