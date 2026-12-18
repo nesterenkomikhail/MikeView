@@ -1,0 +1,21 @@
+name: Build MikeView for macOS
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test, build and verify the universal disk image
+        run: bash macOS/build.sh --test
+      - uses: actions/upload-artifact@v6
+        with:
+          name: MikeView-macOS
+          path: macOS/out/
+          if-no-files-found: error
+          retention-days: 3
