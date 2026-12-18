@@ -31,7 +31,7 @@ if [[ "${1:-}" == '--test' ]]; then
     export MIKEVIEW_FIXTURE="$work/sample" MIKEVIEW_PREVIEW="$out/smoke.png"
     python3 - <<'PY'
 from pathlib import Path
-import random, os, subprocess
+import random, os, subprocess, time
 base = Path(os.environ["MIKEVIEW_FIXTURE"])
 random.seed(3)
 for folder,ext,n,weight in [('Films','mov',12,870), ('Pictures','jpg',50,160),
@@ -50,8 +50,23 @@ for folder,ext,n,weight in [('Films','mov',12,870), ('Pictures','jpg',50,160),
 clear = Path(os.environ['MIKEVIEW_PREVIEW'])
 clear.unlink(missing_ok=True)
 exe = next(base.parent.glob('*.app/Contents/MacOS/MikeView'))
-subprocess.run([str(exe),'--smoke-test'],check=True,timeout=40)
-assert clear.stat().st_size>5000
+victim=base/'Films'/'Remove during preview.mov'
+victim.write_bytes(b'V' * 460000)
+with subprocess.Popen([str(exe),'--smoke-test']) as app:
+    try:
+        until = time.monotonic()+35
+        while not clear.exists() and app.poll() is None and time.monotonic()<until:
+            time.sleep(0.1)
+        if app.poll() is not None:
+            raise RuntimeError(f"Preview stopped before removal. Exit code {app.returncode}")
+        assert clear.stat().st_size>5000
+        victim.unlink()
+        code = app.wait(timeout=20)
+        if code:
+            raise RuntimeError(f"Map check after removal failed. Exit code {code}")
+    finally:
+        if app.poll() is None:
+            app.kill()
 PY
 fi
 mkdir "$work/volume"

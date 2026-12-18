@@ -48,10 +48,18 @@ private final class Chart: ObservableObject {
         let q = OperationQueue(); q.maxConcurrentOperationCount = 1; q.qualityOfService = .userInitiated; return q
     }()
     private var request: Request?
+    private var folderPath = ""
     func render(_ request: Request, _ entry: Entry) {
         guard request != self.request else { return }
+        let previous = self.request
         self.request = request; queue.cancelAllOperations()
-        tip = nil; frame = nil
+        // Keep a complete, internally consistent frame until its successor is ready.
+        // Metadata changes in other directories otherwise make the whole disk blink.
+        if previous?.size != request.size || previous?.options != request.options ||
+            previous?.scale != request.scale || folderPath != entry.path {
+            tip = nil; frame = nil
+        }
+        folderPath = entry.path
         guard request.size.width > 0 && request.size.height > 0 else { return }
         let task = BlockOperation()
         task.addExecutionBlock { [weak self,weak task] in
@@ -60,7 +68,10 @@ private final class Chart: ObservableObject {
             let frame = painter.draw(entry)
             if task.isCancelled { return }
             DispatchQueue.main.async {
-                if let self = self, request == self.request { self.frame = frame }
+                if let self = self, request == self.request {
+                    self.frame = frame
+                    self.tip = nil
+                }
             }
         }
         queue.addOperation(task)
@@ -152,6 +163,7 @@ struct DiskMap: View {
                     Tracking(move:{ chart.hover($0,browser) },press:{ p, zoom in
                         if let tile = frame.hit(p) { chart.hover(nil,browser); browser.select(tile.entry,zoom:zoom) }
                     },menu:{ p in if let t = frame.hit(p) { menu(t.entry) } })
+                    .frame(maxWidth:.infinity,maxHeight:.infinity)
                     if let tip = chart.tip {
                         let box = tip.tile.rect
                         Rectangle().strokeBorder(.white,lineWidth:1.75).frame(width:box.width,height:box.height)
@@ -164,7 +176,10 @@ struct DiskMap: View {
             }
             .clipped()
             .onAppear { chart.render(key,folder) }
-            .onChange(of:key) { browser.hovered = nil; chart.render($0,folder) }
+            .onChange(of:key) {
+                browser.hovered = nil
+                chart.render($0,folder)
+            }
             .onChange(of:chart.frame?.tiles.count) { count in
                 if let n = count, n > 0, browser.preview != nil { capturePreview(browser,chart.frame!) }
             }
