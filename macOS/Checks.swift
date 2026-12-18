@@ -1,0 +1,81 @@
+import Foundation
+import Darwin
+
+@main
+struct Checks {
+    static func main() throws {
+        let fm = FileManager.default
+        let home = fm.temporaryDirectory.appendingPathComponent("MikeView-\(UUID().uuidString)")
+        try fm.createDirectory(at:home,withIntermediateDirectories:true)
+        defer { try? fm.removeItem(at:home) }
+        let root = home.resolvingSymlinksInPath().path
+        let originals = ["Фотографии/IMG_0001.jpg": 3_155_391, "Ещё/IMG_0001.jpg":11_117,
+                         "Видеозапись №1 🎬.mov":8_811_932, "A # % & B.pdf": 90_137,
+                         "План.docx": 521, "empty":0, "Test.app/Contents/MacOS/Example":21_024]
+        for (file,size) in originals {
+            let url = home.appendingPathComponent(file)
+            try fm.createDirectory(at:url.deletingLastPathComponent(),withIntermediateDirectories:true)
+            try Data(repeating:0xA7,count:size).write(to:url)
+        }
+        let doc = root + "/План.docx"
+        try fm.linkItem(atPath:doc,toPath:root+"/link.docx")
+        try fm.createSymbolicLink(atPath:root+"/loop",withDestinationPath:root)
+        for directory in [".Trash",".Trashes",".DocumentRevisions-V100"] {
+            try fm.createDirectory(atPath:root+"/"+directory,withIntermediateDirectories:true)
+            try Data(repeating:9,count:16_001).write(to:home.appendingPathComponent(directory+"/deleted.jpg"))
+        }
+        let sparse = root+"/sparse.img"
+        let fd = open(sparse,O_CREAT|O_RDWR,0o600)
+        precondition(fd >= 0)
+        precondition(ftruncate(fd,2_000_000_000_000) == 0)
+        close(fd)
+        let result = try DiskScan().run(root)
+        let plain = try DiskScan(bulk:false).run(root)
+        print("Read \(result.count.bulkFiles) files via getattrlistbulk, \(result.count.statFiles) via stat")
+        precondition(result.count.bulkFiles == originals.count+2,"Metadata fast path not used")
+        precondition(result.count.files == originals.count+2 && result.count.links == 1,"Duplicate accounting")
+        precondition(result.skips.count == 4 && result.skips.filter{$0.reason == .trash}.count == 2)
+        precondition(result.root.charge == plain.root.charge && result.root.logical == plain.root.logical)
+        precondition(result.root.charge < 16_000_000 && result.root.logical > 2_000_000_000_000)
+        func verify(_ item: Entry) {
+            if item.folder { item.children.forEach(verify); return }
+            guard let m = item.current() else { fatalError("File identity mismatch \(item.name)") }
+            let relative = String(item.path.dropFirst(root.count+1))
+            if let size = originals[relative] { precondition(item.logical == size,"Unexpected logical size for \(relative)") }
+            precondition(m.logical == item.logical && m.allocated == item.allocated,"Mismatch with lstat \(relative)")
+        }
+        verify(result.root)
+        print("PASS exact bytes, sparse 2 TB, Unicode, duplicate names, app, hard link, trash and symlink")
+        let old = result.root.children.first{$0.name == "A # % & B.pdf"}!
+        try fm.moveItem(atPath:old.path,toPath:root+"/renamed.pdf")
+        precondition(old.current() == nil)
+        try Data([1]).write(to:URL(fileURLWithPath:old.path))
+        precondition(old.current() == nil,"Replaced file must not be revealed")
+        let cancel = DiskScan()
+        cancel.cancel()
+        do { _ = try cancel.run(root); fatalError("Cancelled") } catch ScanError.stopped {}
+        let room = Space(root)!
+        precondition(room.used >= 0 && room.free + room.used == room.capacity)
+        print("PASS removed and replaced files, cancellation, space from volume")
+        let copies = root+"/copies"
+        try fm.createDirectory(atPath:copies,withIntermediateDirectories:true)
+        try Data(repeating:2,count:128_123).write(to:URL(fileURLWithPath:copies+"/a"))
+        if clonefile(copies+"/a",copies+"/b",0) == 0 {
+            let x = try DiskScan().run(copies)
+            print("APFS clone pairs recognized: \(x.count.clones)")
+            precondition(x.count.clones == 1 && x.root.charge == x.root.children[0].allocated, "Complete APFS clone")
+        }
+        let many = root+"/many"
+        try fm.createDirectory(atPath:many,withIntermediateDirectories:true)
+        for i in 0..<12000 {
+            let f = open(many+"/photo_\(i).jpg",O_CREAT|O_WRONLY,0o600)
+            precondition(f >= 0); close(f)
+        }
+        for bulk in [false,true,true,false] {
+            let scan = try DiskScan(bulk:bulk).run(many)
+            precondition(scan.count.files == 12000 && scan.skips.isEmpty)
+            if bulk { precondition(scan.count.bulkFiles == 12000) }
+            print("12,000 entries, bulk=\(bulk), \(scan.seconds) seconds")
+        }
+    }
+}
