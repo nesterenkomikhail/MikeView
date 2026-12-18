@@ -10,7 +10,7 @@ Run `MikeView-0.5.exe` on Windows 10 version 1703 or later, or Windows 11. No in
 
 MikeView starts scanning `C:\` when you launch it. To scan a different drive or folder, press **Esc** to stop the current scan, then press **Ctrl+O** or drag a folder into the window.
 
-The interface is available in English and Russian. To switch to English from the Russian interface, choose **Вид → Язык → English**.
+Choose **View → Language → English** to switch the interface to English. If the menus appear in Russian, open the second menu and select **English** from its last submenu.
 
 ## Exploring the map
 

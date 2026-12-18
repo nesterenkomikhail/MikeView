@@ -1,5 +1,7 @@
 #!/bin/sh
 # Cross-build for Windows x64 on Linux with GNU ld (i386pep).
+# Usage: sh build.sh
+# To reproduce the release, use the toolchain and SOURCE_DATE_EPOCH in README.md.
 set -eu
 cd "$(dirname "$0")"
 export LC_ALL=C
@@ -28,6 +30,7 @@ with open('MikeView.def','w') as f:
  for lib,call in calls:
   if call in imports:print(lib+'.'+call,file=f)
 PY
+# The embedded Windows icon directory needs the final address of the resource section.
 link_app provisional.exe
 resource_rva(){ objdump -p "$1" | awk '/^Entry 2 /{print "0x"$3}'; }
 rva=$(resource_rva provisional.exe)

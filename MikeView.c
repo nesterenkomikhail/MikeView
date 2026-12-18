@@ -3,6 +3,7 @@
  Read-only disk usage explorer. No telemetry or write/delete commands.
  Build with x86_64-w64-mingw32-gcc (GCC, Windows x64, source in UTF-8):
  x86_64-w64-mingw32-gcc -std=c11 -O2 -fno-math-errno -ffreestanding -fno-builtin -fno-stack-protector -nostdlib -mwindows -Wl,--entry=start,--stack,8388608 -o MikeView-0.5.exe MikeView.c -lshell32 -lole32 -loleaut32 -luser32 -lgdi32 -lkernel32 -lmsvcrt -lgcc
+ To reproduce the Windows release on Linux, see README.md and build.sh.
  The explicit declarations below keep the core testable without Windows headers.
  Layout after Bruls, Huizing & van Wijk, Squarified Treemaps, 2000.
  Relief after van Wijk & van de Wetering, Cushion Treemaps, 1999.
