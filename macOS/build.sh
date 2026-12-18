@@ -11,8 +11,7 @@ xcrun swiftc -version
 core=(Disk.swift Changes.swift Map.swift)
 ui=(Browser.swift MikeView.swift MapView.swift Reports.swift Preview.swift)
 flags=(-swift-version 5 -O -whole-module-optimization)
-xcrun swiftc -swift-version 5 -g "${core[@]}" Checks.swift -o "$work/check"
-xcrun swiftc -swift-version 5 -typecheck "${core[@]}" "${ui[@]}" > "$work/types" 2>&1 || cat "$work/types"
+xcrun swiftc -swift-version 5 -O -g -whole-module-optimization "${core[@]}" Checks.swift -o "$work/check"
 "$work/check" | tee "$out/checks.txt"
 app="$work/MikeView.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"

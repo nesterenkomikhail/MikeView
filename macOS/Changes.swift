@@ -76,7 +76,12 @@ extension Snapshot {
             if !start.hasPrefix(data+"/") && start != data && path.hasPrefix(data+"/") {
                 path = String(path.dropFirst(data.count))
             }
-            if start.hasPrefix("/private/") && (path.hasPrefix("/var/") || path.hasPrefix("/tmp/") || path.hasPrefix("/etc/")) {
+            // Foundation commonly returns /var/... while FSEvents reports /private/var/...
+            // Restrict alias translation to known system aliases and the chosen scan root.
+            if path.hasPrefix("/private/") && (prefix.hasPrefix("/var/") || prefix.hasPrefix("/tmp/") || prefix.hasPrefix("/etc/")) {
+                path = String(path.dropFirst("/private".count))
+            } else if (start == "/" || start.hasPrefix("/private/")) &&
+                        (path.hasPrefix("/var/") || path.hasPrefix("/tmp/") || path.hasPrefix("/etc/")) {
                 path = "/private" + path
             }
             if path == start { pending.children = true }

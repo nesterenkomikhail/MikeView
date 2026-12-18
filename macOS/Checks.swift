@@ -70,11 +70,15 @@ struct Checks {
         precondition(patched.count.files == result.count.files-1 && patched.root.charge == result.root.charge-old.charge)
         precondition(!patched.root.children.contains { $0.name == old.name })
         let movie = patched.root.children.first { $0.name.hasSuffix(".mov") }!
-        var removed = false
+        var removed = false, noticed = false
+        let local = DirectoryWatch(root) {
+            let update = patched.excludingStale([root])!
+            noticed = !update.root.children.contains { $0.name == movie.name } && update.root.charge < patched.root.charge
+        }
+        precondition(local != nil)
         let monitor = ChangeStream(root) { paths, lost in
-            print("FSEvents \(paths.map { $0.replacingOccurrences(of:root,with:"ROOT") }) lost=\(lost)")
+            print("FSEvents received",paths.count,"changes, drop flag",lost)
             if paths.contains(where: { $0.hasSuffix(movie.name) }) {
-                print("watch root",root)
                 let updated = patched.excludingStale(Set(paths),full:lost)!
                 removed = !updated.root.children.contains { $0.name == movie.name } && updated.root.charge < patched.root.charge
             }
@@ -82,11 +86,19 @@ struct Checks {
         precondition(monitor.running)
         try fm.removeItem(atPath:movie.path)
         let deadline = Date().addingTimeInterval(10)
-        while !removed && Date() < deadline {
+        while (!removed || !noticed) && Date() < deadline {
             RunLoop.main.run(until:Date().addingTimeInterval(0.1))
         }
+        withExtendedLifetime(local) { precondition(noticed,"Missing directory unlink event") }
         withExtendedLifetime(monitor) { precondition(removed,"Live deletion event not applied") }
-        print("PASS live removal via FSEvents including parent totals")
+        print("PASS live removal via FSEvents and directory watch including parent totals")
+        let nested = patched.root.children.first { $0.name == "Ещё" }!
+        let photo = nested.children.first!
+        try fm.removeItem(atPath:photo.path)
+        let trimmed = patched.excludingStale(["/System/Volumes/Data" + photo.path, movie.path])!
+        precondition(trimmed.root.charge == patched.root.charge - photo.charge - movie.charge)
+        precondition(trimmed.root.children.first { $0.name == nested.name }?.children.count == 0)
+        print("PASS nested photo removal under Data alias")
         let cancel = DiskScan()
         cancel.cancel()
         do { _ = try cancel.run(root); fatalError("Cancelled") } catch ScanError.stopped {}
