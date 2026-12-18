@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=MikeView
+GenericName=Disk Space Analyzer
+GenericName[ru]=Анализатор дискового пространства
+Comment=Explore disk usage and reveal files in the file manager
+Comment[ru]=Посмотреть, что занимает место на диске, и выделить файл в папке
+Exec=mikeview
+Icon=mikeview
+Terminal=false
+StartupWMClass=MikeView
+Categories=GTK;System;Filesystem;
+Keywords=storage;space;treemap;disk;size;
+Keywords[ru]=диск;место;карта;размер;файлы;
