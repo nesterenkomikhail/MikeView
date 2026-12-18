@@ -3,7 +3,7 @@
 import argparse
 import collections
 import ctypes
-import locale
+from pathlib import Path
 import os
 import shutil
 import stat
@@ -19,8 +19,12 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango
 
 import engine as E
 
-VERSION = "1.0"
-RU = (locale.getlocale()[0] or "").startswith("ru")
+VERSION = "1.1"
+LANG_FILE = Path(GLib.get_user_config_dir()) / "mikeview" / "language"
+try:
+    RU = LANG_FILE.read_bytes().strip() == b"ru"
+except OSError:
+    RU = False
 TYPES = [("Video", "Видео"), ("Images", "Изображения"), ("Audio", "Аудио"),
          ("Documents", "Документы"), ("Other", "Прочее"), ("Archives", "Архивы"),
          ("Applications", "Программы"), ("Libraries", "Библиотеки"),
@@ -96,7 +100,7 @@ def selected(tree, index):
 
 class Window(Gtk.Window):
     def __init__(self, path):
-        super().__init__(title="MikeView 1.0")
+        super().__init__(title="MikeView " + VERSION)
         self.set_default_size(1100, 735)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_icon_from_file(str(E.HERE / "mikeview.png"))
@@ -113,6 +117,20 @@ class Window(Gtk.Window):
         self.cache, self.tags, self.queued = None, [], None
         self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.add(self.box)
+        self.header = Gtk.Box(spacing=16)
+        self.box.pack_start(self.header, False, False, 0)
+        self.volume = Gtk.Label(xalign=0)
+        self.volume.set_max_width_chars(20)
+        self.volume.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        self.space = Gtk.Label(xalign=0)
+        self.path_label = Gtk.Label(xalign=0)
+        self.path_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        self.path_label.get_style_context().add_class("dim-label")
+        self.header.pack_start(self.volume, False, False, 0)
+        self.header.pack_start(self.space, False, False, 0)
+        self.header.pack_start(self.path_label, True, True, 8)
+        self.usage = None
+        self.mount = b""
         self.bar = None
         self.menus()
         self.stack = Gtk.Stack()
@@ -179,8 +197,8 @@ class Window(Gtk.Window):
         if self.bar:
             self.bar.destroy()
         self.bar = Gtk.MenuBar()
-        self.box.pack_start(self.bar, False, False, 0)
-        self.box.reorder_child(self.bar, 0)
+        self.header.pack_start(self.bar, False, False, 0)
+        self.header.reorder_child(self.bar, 0)
 
         def submenu(parent, text):
             item = Gtk.MenuItem.new_with_label(text)
@@ -245,7 +263,14 @@ class Window(Gtk.Window):
     def language(self, flag):
         global RU
         RU = flag
+        try:
+            LANG_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            GLib.file_set_contents(str(LANG_FILE), b"ru" if RU else b"en")
+        except (OSError, GLib.Error):
+            pass  # The language can still be changed for the current session.
         self.menus()
+        self.stop_button.set_label(tr("Stop", "Остановить"))
+        self.update_header()
         self.show_folder()
 
     def key(self, widget, event):
@@ -306,6 +331,9 @@ class Window(Gtk.Window):
             return
         self.location = os.path.realpath(os.path.abspath(raw))
         self.dispose_data()
+        self.usage = None
+        self.mount = b""
+        self.update_header()
         self.pending = E.new()
         if not self.pending:
             self.message(tr("Not enough memory", "Недостаточно памяти"))
@@ -319,7 +347,15 @@ class Window(Gtk.Window):
 
         def work():
             error = E.scan(session, path)
-            GLib.idle_add(self.finish, session, error)
+            mount, usage = path, None
+            if not error:
+                try:
+                    usage = shutil.disk_usage(path)
+                    while not os.path.ismount(mount) and mount != os.path.dirname(mount):
+                        mount = os.path.dirname(mount)
+                except OSError:
+                    pass
+            GLib.idle_add(self.finish, session, error, mount, usage)
 
         threading.Thread(target=work, daemon=True).start()
         self.update_progress(session)
@@ -339,7 +375,7 @@ class Window(Gtk.Window):
             self.cancelled = True
             E.stop(self.pending)
 
-    def finish(self, session, error):
+    def finish(self, session, error, mount, usage):
         self.pending = None
         self.spinner.stop()
         self.stop_button.hide()
@@ -355,6 +391,7 @@ class Window(Gtk.Window):
                 self.progress.set_text(display(self.location) + "\n\n" + reason +
                                        tr("\nOpen another folder with Ctrl+O.", "\nВыберите папку через Ctrl+O."))
             return False
+        self.mount, self.usage = mount, usage
         self.engine = session
         self.folder = E.root(session)
         self.show_folder()
@@ -374,9 +411,23 @@ class Window(Gtk.Window):
             self.listing = not self.listing
             self.show_folder()
 
+    def update_header(self):
+        path = E.path(self.folder) if self.folder else self.location
+        self.volume.set_markup("<b>" + GLib.markup_escape_text(display(self.mount)) + "</b>")
+        self.volume.set_tooltip_text(display(self.mount))
+        self.path_label.set_text(display(path) if path != self.mount else "")
+        self.path_label.set_tooltip_text(display(path))
+        if self.mount:
+            used = size(self.usage.used) if self.usage else "—"
+            free = size(self.usage.free) if self.usage else "—"
+            self.space.set_text(tr("Used: ", "Занято: ") + used + tr("     Free: ", "     Свободно: ") + free)
+        else:
+            self.space.set_text("")
+
     def show_folder(self, focus=None):
         if not self.folder:
             return
+        self.update_header()
         self.generation += 1
         self.rows.clear()
         self.clear_hover()
@@ -604,12 +655,10 @@ class Window(Gtk.Window):
         entries = [(tr("Files", "Файлов"), f"{E.files(e):,}"),
                    (tr("Folders", "Папок"), f"{E.dirs(e):,}"),
                    (tr("Total file size", "Размер файлов"), size(E.total(e)))]
-        try:
-            usage = shutil.disk_usage(self.location)
-            entries += [(tr("Capacity", "Ёмкость диска"), size(usage.total)),
-                        (tr("Available", "Доступно"), size(usage.free))]
-        except OSError:
-            pass
+        if self.usage:
+            entries += [(tr("Capacity", "Ёмкость диска"), size(self.usage.total)),
+                        (tr("Used", "Занято"), size(self.usage.used)),
+                        (tr("Free", "Свободно"), size(self.usage.free))]
         d = Gtk.MessageDialog(transient_for=self, modal=True, text=display(self.location))
         d.format_secondary_text("\n".join(f"{key}    {value}" for key, value in entries))
         d.add_button(tr("Skipped", "Пропущено") + f"  {E.skips(e):,}", 1)

@@ -6,6 +6,8 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 import urllib.parse
+settings = tempfile.TemporaryDirectory()
+os.environ["XDG_CONFIG_HOME"] = settings.name
 import mikeview as app
 from mikeview import GLib, Gtk, Gdk, E
 
@@ -46,6 +48,10 @@ with tempfile.TemporaryDirectory(prefix="MikeView # ") as tmp:
     os.mkfifo(folder / "fifo")
     w = app.Window(os.fsencode(folder))
     until(lambda: w.cache)
+    assert not app.RU and w.get_title() == "MikeView 1.1"
+    drive = w.space.get_text()
+    assert drive == f"Used: {app.size(w.usage.used)}     Free: {app.size(w.usage.free)}"
+    assert w.mount and w.volume.get_text() == app.display(w.mount)
     assert E.files(w.engine) == 5 and E.total(w.engine) == 7203
     assert {s[1] for s in E.skipped(w.engine)} == {6, 8}
     assert E.kind(E.child(w.folder, 1)) == 9 and E.kind(E.child(w.folder, 2)) == 7
@@ -63,10 +69,16 @@ with tempfile.TemporaryDirectory(prefix="MikeView # ") as tmp:
     assert x >= 360 and y >= 320
     w.clear_hover()
     w.zoom(E.parent(node))
+    assert w.space.get_text() == drive and w.path_label.get_text() == str(sub)
     w.toggle()
     assert len(w.rows) == 3 and w.rows[0][3] == node
     w.toggle()
     w.up()
+    w.language(True)
+    assert "Занято:" in w.space.get_text() and "Свободно:" in w.space.get_text()
+    assert app.LANG_FILE.read_bytes() == b"ru"
+    w.language(False)
+    assert w.space.get_text() == drive and app.LANG_FILE.read_bytes() == b"en"
     w.language(True)
     w.option("filter", 1)
     w.option("relief", 1)

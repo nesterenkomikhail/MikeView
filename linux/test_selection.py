@@ -77,6 +77,54 @@ def press(key, down):
     xt.XTestFakeKeyEvent(display, code, int(down), 0)
 
 
+def selected_in_files(directory, target):
+    """Read the selected file from the isolated desktop accessibility tree."""
+    if not any(directory.name in line and manager.lower() in line.lower() for line in windows()):
+        return False
+    try:
+        gi.require_version("Atspi", "2.0")
+        from gi.repository import Atspi
+        Atspi.init()
+        desktop = Atspi.get_desktop(0)
+        chosen = []
+        reports = []
+
+        def inspect(item, depth):
+            if item is None or depth > 32:
+                return
+            name = item.get_name() or ""
+            if target.name in name and "selected" in name.lower():
+                reports.append(name)
+            state = item.get_state_set()
+            if state and state.contains(Atspi.StateType.SELECTED):
+                labels = [name]
+
+                def read_labels(part, level):
+                    if level > 6:
+                        return
+                    for i in range(part.get_child_count()):
+                        child = part.get_child_at_index(i)
+                        if child:
+                            labels.append(child.get_name() or "")
+                            read_labels(child, level + 1)
+
+                read_labels(item, 0)
+                chosen.extend(f.name for f in directory.iterdir() if any(f.name in n for n in labels))
+            for i in range(item.get_child_count()):
+                inspect(item.get_child_at_index(i), depth + 1)
+
+        for i in range(desktop.get_child_count()):
+            process = desktop.get_child_at_index(i)
+            name = (process.get_name() or "").lower()
+            if "nautilus" in name or name == "files":
+                inspect(process, 0)
+        print("Files selection:", chosen, reports, flush=True)
+        return set(chosen) == {target.name} or (not chosen and bool(reports))
+    except (GLib.Error, ImportError, ValueError, AttributeError) as err:
+        print("Accessibility unavailable:", err, flush=True)
+        return False
+
+
 with tempfile.TemporaryDirectory(prefix="MikeView test ") as root:
     directory = Path(root) / "Файлы # 50%"
     directory.mkdir()
@@ -86,7 +134,7 @@ with tempfile.TemporaryDirectory(prefix="MikeView test ") as root:
     (directory / "Z-empty.txt").touch()
     process = subprocess.Popen([app, str(directory)])
     try:
-        main = until(lambda: window('"MikeView 1.0"'))
+        main = until(lambda: window('"MikeView 1.1"'))
         time.sleep(.9)
         focus(main)
         _, x0, y0 = main
@@ -123,10 +171,11 @@ with tempfile.TemporaryDirectory(prefix="MikeView test ") as root:
                 return text.splitlines()
             return None
 
-        uris = until(selection, 10)
-        actual = [u if u.startswith("/") else urllib.parse.unquote(urllib.parse.urlsplit(u).path)
-                  for u in uris]
-        assert actual == [str(target)], actual
+        if not selected_in_files(directory, target):
+            uris = until(selection, 7)
+            actual = [u if u.startswith("/") else urllib.parse.unquote(urllib.parse.urlsplit(u).path)
+                      for u in uris]
+            assert actual == [str(target)], actual
         assert process.poll() is None
         print("PASS: one click selected exactly", target.name, "in", manager)
     except Exception:

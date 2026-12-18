@@ -2,7 +2,7 @@
 # Build the installed and portable versions from the same files.
 set -euo pipefail
 cd "$(dirname "$0")"
-version=1.0
+version=1.1
 arch=$(dpkg --print-architecture)
 case "$arch" in amd64|arm64) ;; *) echo "Untested CPU: $arch" >&2; exit 1 ;; esac
 export PYTHONDONTWRITEBYTECODE=1
@@ -29,7 +29,7 @@ cp ../LICENSE.txt "$bundle/"
 printf '%s\n' '#!/bin/sh' 'exec /usr/bin/python3 -EsB "$(dirname "$(readlink -f "$0")")/lib/mikeview.py" "$@"' > "$bundle/mikeview"
 chmod 755 "$bundle/mikeview"
 cat > "$bundle/README.txt" <<'TXT'
-MikeView 1.0 for Linux
+MikeView 1.1 for Linux
 Run ./mikeview or ./mikeview /path/to/folder from a graphical desktop session.
 Ubuntu dependencies: sudo apt install python3 python3-gi python3-cairo gir1.2-gtk-3.0
 MikeView does not need administrator privileges. Click a file on the map to
