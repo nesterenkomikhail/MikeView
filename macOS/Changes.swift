@@ -49,7 +49,7 @@ final class ChangeStream {
 
 private final class Pending {
     var targets = [String:Pending]()
-    var check = false
+    var check = false, children = false
     func include(_ relative: Substring) {
         var node = self
         for part in relative.split(separator:"/") {
@@ -57,7 +57,7 @@ private final class Pending {
             if let next = node.targets[key] { node = next }
             else { let child = Pending(); node.targets[key] = child; node = child }
         }
-        node.check = true
+        node.check = true; node.children = true
     }
 }
 extension Snapshot {
@@ -69,11 +69,17 @@ extension Snapshot {
         let data = "/System/Volumes/Data"
         let pending = Pending()
         pending.check = true
+        let childCheck = Pending()
+        childCheck.check = true
         for raw in changed {
             var path = raw
             if !start.hasPrefix(data+"/") && start != data && path.hasPrefix(data+"/") {
                 path = String(path.dropFirst(data.count))
             }
+            if start.hasPrefix("/private/") && (path.hasPrefix("/var/") || path.hasPrefix("/tmp/") || path.hasPrefix("/etc/")) {
+                path = "/private" + path
+            }
+            if path == start { pending.children = true }
             if path.hasPrefix(prefix) { pending.include(path.dropFirst(prefix.count)) }
         }
         var totals = count
@@ -94,10 +100,10 @@ extension Snapshot {
                     return Entry(e.base,e.name,m,e.sharing == .clone ? .unique : e.sharing)
                 }
             }
-            guard e.folder, full || pending?.targets.isEmpty == false else { return e }
+            guard e.folder, full || pending?.children == true || pending?.targets.isEmpty == false else { return e }
             var children: [Entry]?
             for (i,c) in e.children.enumerated() {
-                let target = pending?.targets[c.name]
+                let target = pending?.targets[c.name] ?? (pending?.children == true ? childCheck : nil)
                 let next = (full || target != nil) ? patch(c,target) : c
                 if next !== c && children == nil { children = Array(e.children.prefix(i)) }
                 if children != nil, let next = next { children?.append(next) }
@@ -108,4 +114,21 @@ extension Snapshot {
         guard let updated = patch(root,pending) else { return nil }
         return Snapshot(root:updated,skips:skips,count:totals,seconds:seconds)
     }
+}
+
+// File events can be delayed or coalesced. Also watch the displayed directory
+// itself for unlinks and renames without polling its children.
+final class DirectoryWatch {
+    private let source: DispatchSourceFileSystemObject
+    init?(_ path: String, onChange: @escaping () -> Void) {
+        let fd = open(path, O_EVTONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor:fd,
+                    eventMask:[.write,.rename,.delete,.revoke],queue:.main)
+        source = src
+        src.setEventHandler(handler:onChange)
+        src.setCancelHandler { close(fd) }
+        src.resume()
+    }
+    deinit { source.cancel() }
 }

@@ -85,7 +85,7 @@ func joinPath(_ base: String, _ name: String) -> String {
 }
 func exclusion(_ name: String, _ base: String) -> Reason? {
     switch name {
-    case ".Trash", ".Trashes", ".Trash-1000": return .trash
+    case ".Trash", ".Trashes": return .trash
     case ".DocumentRevisions-V100", ".MobileBackups", ".TimeMachine", ".snapshots": return .history
     case "Data" where base == "/System/Volumes": return .duplicate
     default: return nil
@@ -138,7 +138,10 @@ final class Entry: Identifiable {
         var physical: Int64 = 0, length: Int64 = 0
         for e in entries {
             physical += e.charge
-            if e.sharing != .hardLink { length = length.addingReportingOverflow(e.logical).overflow ? Int64.max : length + e.logical }
+            if e.sharing != .hardLink {
+                let (total,overflow) = length.addingReportingOverflow(e.logical)
+                length = overflow ? Int64.max : total
+            }
         }
         logical = length; allocated = physical; charge = physical
         children = entries.sorted { $0.charge > $1.charge }

@@ -53,7 +53,13 @@ final class Browser: ObservableObject {
     @Published var options = MapOptions()
     @Published var appearance = 0
     @Published var snapshot: Snapshot?
-    @Published var trail: [Entry] = []
+    @Published var trail: [Entry] = [] {
+        didSet {
+            if oldValue.last?.path != trail.last?.path {
+                watchFolder(trail.last?.path)
+            }
+        }
+    }
     @Published var space: Space?
     @Published var scanning = false
     @Published var details = Count()
@@ -68,6 +74,15 @@ final class Browser: ObservableObject {
     var folder: Entry? { trail.last }
     private var scan: DiskScan?
     private var watch: ChangeStream?
+    private var local: DirectoryWatch?
+    private func watchFolder(_ path: String?) {
+        local = nil
+        guard let path = path else { return }
+        local = DirectoryWatch(path) { [weak self] in
+            guard let self = self, let folder = self.folder, folder.path == path else { return }
+            self.record([path])
+        }
+    }
     private let queue = DispatchQueue(label:"MikeView.scan",qos:.userInitiated)
     private var pending = Set<String>()
     private var full = false, patching = false, scheduled = false, began = false
@@ -213,7 +228,6 @@ final class Browser: ObservableObject {
     func active() {
         volumesChanged()
         guard let folder = folder else { return }
-        let visible = folder.children.prefix(400).map { $0.path }
-        record(visible + [folder.path],!live)
+        record([folder.path],!live)
     }
 }
