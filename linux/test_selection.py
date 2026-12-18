@@ -1,6 +1,7 @@
 """Integration test for the packaged app, only on an isolated X11 test display."""
 import ctypes as c
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -11,8 +12,7 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-gi.require_version("GdkX11", "3.0")
-from gi.repository import Gdk, GdkX11, Gtk, Gio, GLib
+from gi.repository import Gdk, Gtk, GLib
 
 if os.environ.get("MIKEVIEW_TEST_DISPLAY") != "isolated":
     sys.exit("Use a disposable session and display to run this test.")
@@ -45,17 +45,30 @@ def windows():
 
 
 def window(needle):
+    # A foreign GDK window can retain its initial unmapped state. Read
+    # current X11 geometry on each poll, including the actual map state.
     for line in windows():
-        if needle.lower() in line.lower():
-            xid = int(line.split()[0], 16)
-            win = GdkX11.X11Window.foreign_new_for_display(Gdk.Display.get_default(), xid)
-            if win and win.is_visible() and win.get_width() > 200:
-                return win
+        if needle.lower() not in line.lower():
+            continue
+        xid = line.split()[0]
+        if not re.fullmatch(r"0x[0-9a-fA-F]+", xid):
+            continue
+        info = subprocess.run(["xwininfo", "-id", xid, "-stats"],
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              env=dict(os.environ, LC_ALL="C"), text=True,
+                              errors="replace")
+        if info.returncode or "Map State: IsViewable" not in info.stdout:
+            continue
+        attrs = dict(re.findall(r"^\s*(Absolute upper-left [XY]|Width|Height):\s*(-?\d+)",
+                                info.stdout, re.MULTILINE))
+        if int(attrs["Width"]) > 200 and int(attrs["Height"]) > 150:
+            return (int(xid, 16), int(attrs["Absolute upper-left X"]),
+                    int(attrs["Absolute upper-left Y"]))
     return None
 
 
 def focus(win):
-    x.XSetInputFocus(display, c.c_ulong(win.get_xid()), 2, 0)
+    x.XSetInputFocus(display, c.c_ulong(win[0]), 2, 0)
     x.XSync(display, 0)
 
 
@@ -76,7 +89,7 @@ with tempfile.TemporaryDirectory(prefix="MikeView test ") as root:
         main = until(lambda: window('"MikeView 1.0"'))
         time.sleep(.9)
         focus(main)
-        _, x0, y0 = main.get_origin()
+        _, x0, y0 = main
         xt.XTestFakeMotionEvent(display, -1, x0 + 360, y0 + 320, 0)
         x.XSync(display, 0)
         time.sleep(.3)
@@ -84,7 +97,7 @@ with tempfile.TemporaryDirectory(prefix="MikeView test ") as root:
         xt.XTestFakeButtonEvent(display, 1, False, 0)
         x.XSync(display, 0)
         print("Clicked once on MikeView map", flush=True)
-        other = until(lambda: window(manager))
+        other = until(lambda: window(manager), 25)
         time.sleep(1)
         focus(other)
         def selection():
