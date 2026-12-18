@@ -46,21 +46,30 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v7
         with:
           name: MikeView-linux-amd64
           path: tested
       - name: Install MikeView and Files
         run: |
           sudo apt-get -q update
-          sudo apt-get install -y --no-install-recommends ./tested/*.deb xvfb xauth dbus-x11 nautilus libxtst6 x11-utils
+          sudo apt-get install -y --no-install-recommends ./tested/*.deb xvfb xauth dbus-x11 nautilus libxtst6 x11-utils openbox
           mikeview --version
       - name: Check single-click selection in Nautilus
         run: |
-          export GDK_BACKEND=x11 NO_AT_BRIDGE=1 MIKEVIEW_TEST_DISPLAY=isolated
+          export GSK_RENDERER=cairo GDK_BACKEND=x11 NO_AT_BRIDGE=1 MIKEVIEW_TEST_DISPLAY=isolated
           export XDG_RUNTIME_DIR=$(mktemp -d)
           xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session -- timeout 60s bash -ec '
+            openbox --sm-disable &
             nautilus --gapplication-service &
             sleep 2
             /usr/bin/python3 linux/test_selection.py /usr/bin/mikeview Nautilus
           '
+      - name: Save the isolated desktop on a failed selection check
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: desktop-${{ matrix.runner }}
+          path: test-desktop.png
+          if-no-files-found: ignore
+          retention-days: 1
