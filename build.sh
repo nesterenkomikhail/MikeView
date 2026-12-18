@@ -36,8 +36,8 @@ resource_rva(){ objdump -p "$1" | awk '/^Entry 2 /{print "0x"$3}'; }
 rva=$(resource_rva provisional.exe)
 test -n "$rva"
 compile_app "$rva"
-link_app MikeView-1.0.exe
-test "$rva" = "$(resource_rva MikeView-1.0.exe)"
+link_app MikeView-1.1.exe
+test "$rva" = "$(resource_rva MikeView-1.1.exe)"
 )
-cp "$work/MikeView-1.0.exe" MikeView-1.0.exe
-sha256sum MikeView-1.0.exe
+cp "$work/MikeView-1.1.exe" MikeView-1.1.exe
+sha256sum MikeView-1.1.exe

@@ -1,8 +1,8 @@
 /*
- MikeView 1.0 - Windows 10 (1703+) / 11, x64, Unicode.
+ MikeView 1.1 - Windows 10 (1703+) / 11, x64, Unicode.
  Read-only disk usage explorer. No telemetry or write/delete commands.
  Build with x86_64-w64-mingw32-gcc (GCC, Windows x64, source in UTF-8):
- x86_64-w64-mingw32-gcc -std=c11 -O2 -fno-math-errno -ffreestanding -fno-builtin -fno-stack-protector -nostdlib -mwindows -Wl,--entry=start,--stack,8388608 -o MikeView-1.0.exe MikeView.c -lshell32 -lole32 -loleaut32 -luser32 -lgdi32 -lkernel32 -lmsvcrt -lgcc
+ x86_64-w64-mingw32-gcc -std=c11 -O2 -fno-math-errno -ffreestanding -fno-builtin -fno-stack-protector -nostdlib -mwindows -Wl,--entry=start,--stack,8388608 -o MikeView-1.1.exe MikeView.c -lshell32 -lole32 -loleaut32 -luser32 -lgdi32 -ladvapi32 -lkernel32 -lmsvcrt -lgcc
  To reproduce the Windows release on Linux, see README.md and build.sh.
  The explicit declarations below keep the core testable without Windows headers.
  Layout after Bruls, Huizing & van Wijk, Squarified Treemaps, 2000.
@@ -79,6 +79,9 @@ API(KERNEL32,int,FindNextFileW,(H,Find*));
 API(KERNEL32,int,FindClose,(H));
 API(KERNEL32,U,GetLogicalDrives,(void));
 API(KERNEL32,U,GetFileAttributesW,(S));
+API(ADVAPI32,int,RegGetValueW,(H,S,S,U,U*,H,U*));
+API(ADVAPI32,int,RegSetKeyValueW,(H,S,S,U,const void*,U));
+API(KERNEL32,int,GetVolumePathNameW,(S,W*,U));
 API(KERNEL32,int,GetDiskFreeSpaceExW,(S,Q*,Q*,Q*));
 API(KERNEL32,U,GetTickCount,(void));
 API(KERNEL32,H,GlobalAlloc,(U,Q));
@@ -184,7 +187,7 @@ typedef struct {
  H heap;Node *base;_Atomic int cancel;int error;
  _Atomic U files,folders;
  SkipGroup groups[REASONS];U total;
- Q disk,free;W raw[CAP];
+ Q disk,free;W raw[CAP],volume[CAP];
 } Job;
 typedef struct {W path[CAP],raw[CAP];int result,verified,hidden,denied;_Atomic int cancel;U shell,winerr;} Reveal;
 static H win,heap,instance;
@@ -194,7 +197,17 @@ static Reveal *pending,*queued;
 static Node *mapReturn;
 static W listReason[256];
 static Node *view,*chosen,*hovered;
-static int english,dark,mode,relief=2,colors=1,labels=1,filter=-1,busy;
+static int english=1,dark,mode,relief=2,colors=1,labels=1,filter=-1,busy;
+#define USER_SETTINGS ((H)(I)-2147483647)
+static S const preferences=L"Software\\MikeView";
+static void loadLanguage(void){
+ U ru=0,length=sizeof(ru);
+ if(!RegGetValueW(USER_SETTINGS,preferences,L"Russian",0x10,0,&ru,&length))english=ru!=1;
+}
+static void saveLanguage(void){
+ U ru=!english;
+ RegSetKeyValueW(USER_SETTINGS,preferences,L"Russian",4,&ru,sizeof(ru));
+}
 static int small(int a,int b){return a<b?a:b;}
 static int big(int a,int b){return a>b?a:b;}
 static int length(S a){int i=0;while(a[i])i++;return i;}
@@ -419,7 +432,17 @@ static U scan(H param){
  if(p<0){rememberSkip(job,job->base,0,LONG_PATH,0,0);if(!job->error)job->error=206;}
  else{
   if(p<CAP-1&&job->raw[p-1]!=92){job->raw[p]=92;job->raw[p+1]=0;}
-  GetDiskFreeSpaceExW(job->raw,0,&job->disk,&job->free);job->raw[p]=0;
+  // Keep the two capacity values in the same quota scope, independent of the scan.
+  Q available=0,total=0;
+  if(GetDiskFreeSpaceExW(job->raw,&available,&total,0)&&total&&available<=total){
+   job->disk=total;job->free=available;
+  }
+  if(!GetVolumePathNameW(job->base->name,job->volume,CAP)){
+   S path=job->base->name;
+   if(path[0]&&path[1]==':'){job->volume[0]=path[0];add(job->volume,1,L":\\",CAP);}
+   else add(job->volume,0,path,CAP);
+  }
+  job->raw[p]=0;
   walk(job,job->base,p,0);
  }
  PostMessageW(win,DONE,0,(I)job);return 0;
@@ -634,7 +657,7 @@ static U revealThread(H p){
 done:
  PostMessageW(win,REVEALED,0,(I)r);return 0;
 }
-static void note(S s){MessageBoxW(win,s,L"MikeView 1.0",0x40);}
+static void note(S s){MessageBoxW(win,s,L"MikeView 1.1",0x40);}
 static void invalidate(void){InvalidateRect(win,0,0);}
 static void launchReveal(Reveal *r){
  H th=CreateThread(0,0,revealThread,r,0,0);
@@ -1002,8 +1025,12 @@ static void listView(void){
  W line[256]={0};number(line,view->n?off+1:0);put(line,L" – ");number(line,small(view->n,off+perpage));put(line,TR(" из "," of "));number(line,view->n);
  text((Box){a.x+w*79/100,a.y,w*21/100-px(10),px(34)},line,mini,muted,2);
 }
-static void directoryStats(W *line,Node *v){
- line[0]=0;format(line,v->bytes);put(line,TR("   ·   Файлов  ","   ·   Files  "));number(line,v->count);
+static void diskStats(W *line,Q total,Q available){
+ line[0]=0;
+ put(line,TR("Занято: ","Used: "));
+ if(total&&available<=total)format(line,total-available);else put(line,L"—");
+ put(line,TR("     Свободно: ","     Free: "));
+ if(total&&available<=total)format(line,available);else put(line,L"—");
 }
 static void draw(int w,int h){
  nhits=0;tipVisible=0;
@@ -1015,7 +1042,7 @@ static void draw(int w,int h){
  fill((Box){0,0,w,px(58)},dark?0x1d2b40:0xe4effe);
  logo(px(12),px(11),px(36));
  text((Box){px(57),0,px(114),px(58)},L"MikeView",brand,ink,0);
- text((Box){px(157),0,px(40),px(58)},L"1.0",semibold,accent,0);
+ text((Box){px(157),0,px(40),px(58)},L"1.1",semibold,accent,0);
  W line[256]={0};
  int middle=h/2;
  if(running){
@@ -1039,11 +1066,19 @@ static void draw(int w,int h){
  fill((Box){px(197),px(15),px(1),px(28)},dark?0x43556c:0xc2d5ea);
  int left=px(215);
  makepath(view,full);
- directoryStats(line,view);
+ put(line,TR("Файлов: ","Files: "));number(line,view->count);
  if(filter>=0&&!mode){put(line,L"   ·   ");put(line,cat(filter));}
  if(busy){line[0]=0;put(line,TR("Переход в Проводник…","Opening Explorer…"));}
- int infoW=small(measure(line,font)+px(14),w/3);
- text((Box){left,0,w-left-infoW-px(30),px(58)},full,semibold,ink,0x4000);
+ W space[256];diskStats(space,current->disk,current->free);
+ int spaceW=measure(space,font)+px(6);
+ int infoW=small(measure(line,font)+px(10),big(px(96),w-left-spaceW-px(110)));
+ int maxDrive=w-left-spaceW-infoW-px(48);
+ int driveW=small(measure(current->volume,semibold)+px(4),big(px(33),maxDrive));
+ int nested=CompareStringOrdinal(full,-1,current->volume,-1,1)!=2;
+ int row=nested?px(31):px(58);
+ text((Box){left,0,driveW,row},current->volume,semibold,ink,0x4000);
+ text((Box){left+driveW+px(14),0,spaceW,row},space,font,ink,0);
+ if(nested)text((Box){left,px(28),w-left-infoW-px(30),px(25)},full,mini,muted,0x4000);
  text((Box){w-infoW-px(16),0,infoW,px(58)},line,font,busy?accent:muted,2);
  chart=(Box){px(12),px(66),w-px(24),h-px(74)};
  if(mode&&listReason[0]){
@@ -1496,7 +1531,7 @@ static void context(void){
 static void command(int id){
  if(!id)return;
  if(id==QUIT){PostMessageW(win,0x10,0,0);return;}
- if(id==ABOUT){note(TR("MikeView 1.0   ·   Windows x64\n\nКарта файлов и папок. Программа работает в режиме чтения.","MikeView 1.0   ·   Windows x64\n\nRead-only file and folder treemap."));return;}
+ if(id==ABOUT){note(TR("MikeView 1.1   ·   Windows x64\n\nКарта файлов и папок. Программа работает в режиме чтения.","MikeView 1.1   ·   Windows x64\n\nRead-only file and folder treemap."));return;}
  if(running&&id!=HELP){if(id==CANCEL)running->cancel=1;return;}
  if(id>=DISK&&id<DISK+26){W root[4]={'A'+id-DISK,':','\\',0};startScan(root);return;}
  if(id>=LEVEL&&id<LEVEL+4){relief=id-LEVEL;dirty=1;}
@@ -1506,13 +1541,13 @@ static void command(int id){
   case INFO:driveInfo(0);return;
   case SKIPREPORT:driveInfo(1);return;
   case ALLTYPES:filter=-1;dirty=1;break;
-  case HELP:note(TR("MikeView 1.0   ·   Windows x64\n\nНаведите курсор на файл, чтобы увидеть его путь и размер. Один щелчок по файлу на карте выделяет его в Проводнике. В списке используйте двойной щелчок или Enter. Правая кнопка открывает меню. Щелчок по названию папки приближает её на карте. Фильтры по типу файла находятся в меню «Вид», сведения о диске и список пропусков — в меню «Файл». Для смены режима нажмите Tab.\n\nBackspace — вверх. Ctrl+O — другая папка. Ctrl+C — путь. F5 — обновить. Esc — отменить сканирование.\n\nПлощадь соответствует размеру файла, а не занятым кластерам. Жёсткие ссылки считаются отдельно. Причины пропусков и полные пути доступны через «Файл» → «Пропущено». В списке видны и нулевые файлы.",
-  "MikeView 1.0   ·   Windows x64\n\nHover for the path and size. Click a file on the map once to select it in Explorer. In List, double-click a file or press Enter. Right-click for actions. Click a folder label to zoom. View includes type filters. Use File for drive information and skipped items. Press Tab to switch views.\n\nBackspace: up. Ctrl+O: choose folder. Ctrl+C: copy path. F5: rescan. Esc: cancel scan.\n\nArea represents logical file size. Hard links count per name. Reparse points and inaccessible entries are skipped. Zero-length files appear in List."));return;
+  case HELP:note(TR("MikeView 1.1   ·   Windows x64\n\nНаведите курсор на файл, чтобы увидеть его путь и размер. Один щелчок по файлу на карте выделяет его в Проводнике. В списке используйте двойной щелчок или Enter. Правая кнопка открывает меню. Щелчок по названию папки приближает её на карте. Фильтры по типу файла находятся в меню «Вид», сведения о диске и список пропусков — в меню «Файл». Для смены режима нажмите Tab.\n\nBackspace — вверх. Ctrl+O — другая папка. Ctrl+C — путь. F5 — обновить. Esc — отменить сканирование.\n\nПлощадь соответствует размеру файла, а не занятым кластерам. Жёсткие ссылки считаются отдельно. Причины пропусков и полные пути доступны через «Файл» → «Пропущено». В списке видны и нулевые файлы.",
+  "MikeView 1.1   ·   Windows x64\n\nHover for the path and size. Click a file on the map once to select it in Explorer. In List, double-click a file or press Enter. Right-click for actions. Click a folder label to zoom. View includes type filters. Use File for drive information and skipped items. Press Tab to switch views.\n\nBackspace: up. Ctrl+O: choose folder. Ctrl+C: copy path. F5: rescan. Esc: cancel scan.\n\nArea represents logical file size. Hard links count per name. Reparse points and inaccessible entries are skipped. Zero-length files appear in List."));return;
   case DARK:dark=!dark;break;
   case MONO:colors=!colors;filter=-1;dirty=1;break;
   case LABEL:labels=!labels;break;
   case RUS:case ENG:
-   if(english!=(id==ENG)){english=id==ENG;if(!setMainMenu())english=!english;}break;
+   if(english!=(id==ENG)){english=id==ENG;if(!setMainMenu())english=!english;else saveLanguage();}break;
   case MAP:case LIST:
    if(mode==(id==LIST))return;
    if(id==MAP&&mapReturn)view=mapReturn;
@@ -1662,12 +1697,12 @@ static I windowProc(H hwnd,U msg,Q wp,I lp){
  return DefWindowProcW(hwnd,msg,wp,lp);
 }
 void start(void){
- heap=GetProcessHeap();instance=GetModuleHandleW(0);
+ heap=GetProcessHeap();instance=GetModuleHandleW(0);loadLanguage();
  SetProcessDpiAwarenessContext((H)-4);dpi=GetDpiForSystem();if(dpi<72)dpi=96;
  int com=CoInitializeEx(0,2);fonts();
- Class cls={11,windowProc,0,0,instance,LoadIconW(instance,AVATAR),LoadCursorW(0,(S)32512),0,0,L"MikeView_05"};
+ Class cls={11,windowProc,0,0,instance,LoadIconW(instance,AVATAR),LoadCursorW(0,(S)32512),0,0,L"MikeView_11"};
  if(!RegisterClassW(&cls))ExitProcess(1);
- win=CreateWindowExW(0,cls.cls,L"MikeView 1.0",0x00cf0000,(int)0x80000000u,0,px(1120),px(780),0,0,instance,0);
+ win=CreateWindowExW(0,cls.cls,L"MikeView 1.1",0x00cf0000,(int)0x80000000u,0,px(1120),px(780),0,0,instance,0);
  if(!win)ExitProcess(2);
  if((int)GetDpiForWindow(win)!=dpi){dpi=GetDpiForWindow(win);if(dpi<72)dpi=96;fonts();}
  refreshIcons(win);
