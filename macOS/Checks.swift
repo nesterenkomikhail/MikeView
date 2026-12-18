@@ -4,6 +4,7 @@ import Darwin
 @main
 struct Checks {
     static func main() throws {
+        setbuf(stdout, nil)
         let fm = FileManager.default
         let home = fm.temporaryDirectory.appendingPathComponent("MikeView-\(UUID().uuidString)")
         try fm.createDirectory(at:home,withIntermediateDirectories:true)
@@ -71,7 +72,9 @@ struct Checks {
         let movie = patched.root.children.first { $0.name.hasSuffix(".mov") }!
         var removed = false
         let monitor = ChangeStream(root) { paths, lost in
+            print("FSEvents \(paths.map { $0.replacingOccurrences(of:root,with:"ROOT") }) lost=\(lost)")
             if paths.contains(where: { $0.hasSuffix(movie.name) }) {
+                print("watch root",root)
                 let updated = patched.excludingStale(Set(paths),full:lost)!
                 removed = !updated.root.children.contains { $0.name == movie.name } && updated.root.charge < patched.root.charge
             }
