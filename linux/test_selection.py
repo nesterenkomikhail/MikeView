@@ -100,6 +100,8 @@ with tempfile.TemporaryDirectory(prefix="MikeView test ") as root:
         other = until(lambda: window(manager), 25)
         time.sleep(1)
         focus(other)
+        time.sleep(.5)
+
         def selection():
             press(Gdk.KEY_Control_L, True)
             press(Gdk.KEY_c, True)
@@ -107,14 +109,33 @@ with tempfile.TemporaryDirectory(prefix="MikeView test ") as root:
             press(Gdk.KEY_Control_L, False)
             x.XSync(display, 0)
             time.sleep(.25)
-            return clipboard.wait_for_uris()
-        uris = until(selection, 8)
-        actual = [urllib.parse.unquote(urllib.parse.urlsplit(u).path) for u in uris]
+            uris = clipboard.wait_for_uris()
+            if uris:
+                return uris
+            # GNOME Files also has a native file-copy clipboard format.
+            data = clipboard.wait_for_contents(Gdk.Atom.intern("x-special/gnome-copied-files", False))
+            if data and data.get_data():
+                lines = data.get_data().decode().strip("\0").splitlines()
+                if lines and lines[0] == "copy":
+                    return lines[1:]
+            text = clipboard.wait_for_text()
+            if text and (text.startswith("/") or text.startswith("file:///")):
+                return text.splitlines()
+            return None
+
+        uris = until(selection, 10)
+        actual = [u if u.startswith("/") else urllib.parse.unquote(urllib.parse.urlsplit(u).path)
+                  for u in uris]
         assert actual == [str(target)], actual
         assert process.poll() is None
         print("PASS: one click selected exactly", target.name, "in", manager)
     except Exception:
         print("\n".join(windows()[:14]))
+        print("Clipboard formats:", [a.name() for a in (clipboard.wait_for_targets()[1] or [])])
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            screen = Gdk.get_default_root_window()
+            picture = Gdk.pixbuf_get_from_window(screen, 0, 0, screen.get_width(), screen.get_height())
+            picture.savev("test-desktop.png", "png", [], [])
         raise
     finally:
         process.terminate()
